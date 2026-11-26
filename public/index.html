@@ -40,7 +40,12 @@ let stimaRes = null, stimaSeq = 0, ultimo = TOTEM ? null : (SEGUI ? { id: SEGUI 
 
 // come paga il cliente: al totem sempre alla cassa, senza Stripe attivo solo al ritiro
 const modoPag = () => (TOTEM || TAV_COD || !P.pagamenti_attivi) ? 'no' : P.pagamento_online;
-const pagaOnline = () => modoPag() === 'obbligatorio' || (modoPag() === 'facoltativo' && pagScelta === 'online');
+// consegna a domicilio: solo dal telefono, e sempre pagata con carta
+const consegnaAttiva = () => !TOTEM && !TAV_COD && !!(P && P.consegna && P.consegna.attiva && P.pagamenti_attivi);
+let modo = 'ritiro', indir = (() => { const x = lsGet('pz_ind_' + SLUG); return x && typeof x === 'object' ? { via: '', cap: '', citofono: '', note: '', ...x } : { via: '', cap: '', citofono: '', note: '' }; })();
+const CONS = () => modo === 'consegna' && consegnaAttiva();
+const finestra = t => `${ora(t)} e le ${ora(+new Date(t) + 15 * MIN)}`;
+const pagaOnline = () => CONS() || modoPag() === 'obbligatorio' || (modoPag() === 'facoltativo' && pagScelta === 'online');
 // chiave segreta di questo telefono: dà accesso ai dati completi della tessera
 const DEV = (() => { let t = lsGet('pz_dev'); if (!t || String(t).length < 32) { t = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join(''); lsSet('pz_dev', t); } return t; })();
 const FED = () => P.fedelta || {};
@@ -51,6 +56,7 @@ const telValido = t => String(t || '').replace(/\D/g, '').length >= 8;
 function perExtra() {
   const x = { dispositivo: DEV, salva: fid.salva, codice: fid.codice || null, codice_amico: fid.amico || null, usa_premio: fid.usaPremio };
   if (fid.consensoToccato) x.consenso = fid.consenso;
+  if (CONS()) x.consegna = true;
   return x;
 }
 const rossa = () => /pomodoro/i.test(P.descrizione_base || '');
@@ -110,7 +116,7 @@ function render() {
   document.title = P.nome;
   $('#brand').textContent = P.nome;
   $('#logo').innerHTML = pizzaSVG([{ nome: 'Basilico' }], { seme: 'logo' });
-  $('#modo').textContent = TAV_COD ? 'Ordina al tavolo · ' + TAVOLO : TOTEM ? 'Ordina qui' : 'Ordina da asporto';
+  $('#modo').textContent = TAV_COD ? 'Ordina al tavolo · ' + TAVOLO : TOTEM ? 'Ordina qui' : consegnaAttiva() ? 'Asporto e consegna a domicilio' : 'Ordina da asporto';
   $('#tabs').innerHTML = TOTEM || TAV_COD ? '' : `<a class="tab" href="gestione.html?p=${encodeURIComponent(SLUG)}">Area pizzeria</a>`;
   $('#main').innerHTML = vOrdina();
   renderModal();
@@ -135,7 +141,7 @@ function vOrdina() {
       ${TAV_COD ? `<h1 class="page-h">Benvenuti! Ordinate dal tavolo</h1>
       <p class="muted" style="margin:0">Siete al <b>${esc(TAVOLO)}</b>. Scegliete le pizze: appena sono pronte ve le portiamo noi. Si paga alla cassa.</p>` : `
       <h1 class="page-h">${sv.aperto ? 'Cosa vi prepariamo?' : 'Ordina ora, ritira quando apriamo'}</h1>
-      <p class="muted" style="margin:0">${sv.aperto ? 'Scegli dal listino o componi la tua pizza. Ti diciamo subito a che ora passare a ritirarla.' : `Apriamo alle ${ora(sv.start)}${giorno(sv.start) ? ' di ' + esc(giorno(sv.start)) : ''}. Puoi già ordinare.`}</p>`}
+      <p class="muted" style="margin:0">${sv.aperto ? 'Scegli dal listino o componi la tua pizza. ' + (consegnaAttiva() ? 'Ritirala in pizzeria o fattela portare a casa: ti diciamo subito l\'orario.' : 'Ti diciamo subito a che ora passare a ritirarla.') : `Apriamo alle ${ora(sv.start)}${giorno(sv.start) ? ' di ' + esc(giorno(sv.start)) : ''}. Puoi già ordinare.`}</p>`}
       </div>${pizze.length ? pizzaSVG(pizze[0].ingr.map(G), { seme: 'hero' + pizze[0].id, rossa: rossa(), titolo: pizze[0].nome }) : ''}</div>
       ${vOfferte()}
       <button class="create" data-act="apri" data-tipo="pers">
@@ -169,23 +175,27 @@ function messaggioTurno(s) {
       txt: s.in_lavorazione_davanti ? 'La pizzeria sta già preparando le pizze prima delle tue.' : `Prima di te ${s.ordini_davanti === 1 ? 'c\'è 1 ordine' : `ci sono ${s.ordini_davanti} ordini`}.` };
   }
   if (s.stato === 'preparazione') return { tit: 'Le tue pizze sono in preparazione', txt: tav ? 'Tra poco arrivano al tavolo.' : 'Tra poco sono pronte.' };
+  if (s.consegna && s.stato === 'preparazione') return { tit: 'Le tue pizze sono in preparazione', txt: 'Escono dal forno quando il rider è pronto a partire.' };
+  if (s.consegna && s.stato === 'pronto') return { tit: 'Pronte! Il rider sta per partire', txt: '' };
+  if (s.stato === 'in_consegna') return { tit: 'Il rider è in viaggio verso di te', txt: s.consegna_prevista ? `Arriva tra le ${finestra(s.consegna_prevista)}.` : '' };
+  if (s.consegna && s.stato === 'ritirato') return { tit: 'Consegnato. Buon appetito!', txt: '' };
   if (s.stato === 'pronto') return { tit: tav ? 'Pronte! Arrivano al tavolo' : 'Pronte! Puoi passare a ritirarle', txt: '' };
   if (s.stato === 'ritirato') return { tit: tav ? 'Servito. Buon appetito!' : 'Ritirato. Buon appetito!', txt: '' };
   return { tit: 'Ordine annullato', txt: '' };
 }
 function vTurno(s) {
   const m = messaggioTurno(s), passi = ['ricevuto', 'preparazione', 'pronto'];
-  const idx = s.stato === 'ritirato' ? 3 : Math.max(0, passi.indexOf(s.stato));
+  const idx = s.stato === 'ritirato' ? 3 : s.consegna ? { ricevuto: 0, attesa_pagamento: 0, preparazione: 1, pronto: 1, in_consegna: 2 }[s.stato] ?? 0 : Math.max(0, passi.indexOf(s.stato));
   return `<b>${esc(m.tit)}</b>${m.txt ? `<span class="muted">${esc(m.txt)}</span>` : ''}
-    ${s.stato !== 'annullato' ? `<div class="passi" aria-hidden="true">${['Ricevuto', 'In preparazione', 'Pronto'].map((l, i) => `<span class="${i < idx ? 'fatto' : i === idx ? 'adesso' : ''}">${l}</span>`).join('')}</div>` : ''}`;
+    ${s.stato !== 'annullato' ? `<div class="passi" aria-hidden="true">${(s.consegna ? ['Ricevuto', 'In preparazione', 'In viaggio'] : ['Ricevuto', 'In preparazione', 'Pronto']).map((l, i) => `<span class="${i < idx ? 'fatto' : i === idx ? 'adesso' : ''}">${l}</span>`).join('')}</div>` : ''}`;
 }
 function vUltimo() {
   if (!ultimo || !statoUltimo) return '';
   const s = statoUltimo, tav = s.canale === 'tavolo';
-  const puoAvvisare = 'Notification' in window && !avvisi && ['ricevuto', 'preparazione'].includes(s.stato);
+  const puoAvvisare = 'Notification' in window && !avvisi && ['ricevuto', 'preparazione', 'pronto'].includes(s.stato);
   return `<div class="track ${s.stato}"><span class="label">Il tuo ordine #${s.numero}${s.tavolo ? ' · ' + esc(s.tavolo) : ''}</span>
     ${vTurno(s)}
-    <span class="muted" style="font-size:13px">${tav ? 'Previsto verso le' : 'Ritiro alle'} <span class="mono">${ora(s.ritiro)}</span> · ${eur(s.totale)}${s.pagato ? ' · pagato' : ''}</span>
+    <span class="muted" style="font-size:13px">${s.consegna && s.consegna_prevista ? `Consegna tra le <span class="mono">${finestra(s.consegna_prevista)}</span>` : `${tav ? 'Previsto verso le' : 'Ritiro alle'} <span class="mono">${ora(s.ritiro)}</span>`} · ${eur(s.totale)}${s.pagato ? ' · pagato' : ''}</span>
     ${puoAvvisare ? '<button class="ghost small" data-act="avvisami">🔔 Avvisami quando tocca a me e quando è pronta</button>' : avvisi ? '<span class="muted" style="font-size:12px">🔔 Ti avvisiamo qui, tieni aperta la pagina</span>' : ''}</div>`;
 }
 // avviso del telefono (se il cliente l'ha permesso) quando cambia qualcosa di importante
@@ -222,7 +232,7 @@ function opzioniOra() {
   const gg = giorniRitiro(); if (!gg.length) return '';
   const g = gg.find(x => x.k === cliente.giorno) || gg[0];
   const primo = g === gg[0];
-  let t = Math.ceil(g.da / (15 * MIN)) * 15 * MIN, out = primo ? '<option value="">Appena pronta</option>' : '';
+  let t = Math.ceil(g.da / (15 * MIN)) * 15 * MIN, out = primo ? `<option value="">${CONS() ? 'Prima possibile' : 'Appena pronta'}</option>` : '';
   while (t <= g.close) { out += `<option value="${t}" ${String(t) === cliente.quando ? 'selected' : ''}>${ora(t)}</option>`; t += 15 * MIN; }
   return out;
 }
@@ -239,16 +249,18 @@ function vCarrello() {
   return `<h2>Il tuo ordine</h2>
     ${cart.length ? `<ul class="lines">${righe}</ul><div class="tot"><span>Totale</span><span class="mono">${eur(totale(cart))}</span></div>`
       : `<p class="muted" style="margin:0">Ancora vuoto. Tocca una pizza per aggiungerla.</p>`}
-    <div class="field"><label class="label" for="c-nome">${TAV_COD ? 'Nome (facoltativo)' : 'Nome per il ritiro'}</label><input id="c-nome" data-c="nome" value="${esc(cliente.nome)}" autocomplete="given-name" maxlength="60"></div>
+    ${vModo()}
+    <div class="field"><label class="label" for="c-nome">${TAV_COD ? 'Nome (facoltativo)' : CONS() ? 'Nome sul citofono' : 'Nome per il ritiro'}</label><input id="c-nome" data-c="nome" value="${esc(cliente.nome)}" autocomplete="given-name" maxlength="60"></div>
     ${TAV_COD ? '<p class="muted" style="margin:0;font-size:13px">Al tavolo non si raccolgono timbri e non valgono le offerte: sono personali, e un tavolo ordina per più persone.</p>' : ''}
-    ${(TOTEM || TAV_COD) && !fedeltaAttiva() ? '' : `<div class="field"><label class="label" for="c-tel">${fedeltaAttiva() ? 'Telefono, per timbri e offerte (facoltativo)' : 'Telefono (facoltativo)'}</label><input id="c-tel" data-c="tel" type="tel" inputmode="tel" value="${esc(cliente.tel)}" autocomplete="tel" maxlength="30" placeholder="333 123 4567"></div>`}
+    ${CONS() ? vIndirizzo() : ''}
+    ${(TOTEM || TAV_COD) && !fedeltaAttiva() ? '' : `<div class="field"><label class="label" for="c-tel">${CONS() ? 'Telefono, per il rider' + (fedeltaAttiva() ? ' e per timbri e offerte' : '') : fedeltaAttiva() ? 'Telefono, per timbri e offerte (facoltativo)' : 'Telefono (facoltativo)'}</label><input id="c-tel" data-c="tel" type="tel" inputmode="tel" value="${esc(cliente.tel)}" autocomplete="tel" maxlength="30" placeholder="333 123 4567"></div>`}
     <div id="fid-info">${vFid()}</div>
     ${on('codici') || on('amico') ? `<div class="codes">
       ${on('codici') ? `<div class="field"><label class="label" for="c-codice">Codice sconto</label><input id="c-codice" data-f="codice" value="${esc(fid.codice)}" autocapitalize="characters" maxlength="20"></div>` : ''}
       ${on('amico') ? `<div class="field"><label class="label" for="c-amico">Codice di un amico</label><input id="c-amico" data-f="amico" value="${esc(fid.amico)}" autocapitalize="characters" maxlength="10" placeholder="solo al primo ordine"></div>` : ''}
     </div>` : ''}
     ${TAV_COD ? '' : (() => { const gg = giorniRitiro(); return gg.length ? `<div class="quando">
-      <div class="field"><label class="label" for="c-giorno">Giorno del ritiro</label><select id="c-giorno" data-c="giorno">${opzioniGiorno(gg)}</select></div>
+      <div class="field"><label class="label" for="c-giorno">${CONS() ? 'Giorno della consegna' : 'Giorno del ritiro'}</label><select id="c-giorno" data-c="giorno">${opzioniGiorno(gg)}</select></div>
       <div class="field"><label class="label" for="c-quando">Ora</label><select id="c-quando" data-c="quando">${opzioniOra()}</select></div></div>`
       : '<div class="stima err">Al momento non ci sono giorni disponibili per il ritiro.</div>'; })()}
     ${vPagamento()}
@@ -381,7 +393,30 @@ function cercaScheda() {
     aggiornaStima();
   }, 400);
 }
+function vModo() {
+  if (!consegnaAttiva()) return '';
+  const c = P.consegna, costo = +c.costo || 0;
+  const gratis = [c.gratis_pizze ? `da ${c.gratis_pizze} pizze` : '', c.gratis_importo ? `da ${eur(c.gratis_importo)}` : ''].filter(Boolean).join(' o ');
+  return `<div class="field"><span class="label">Come la vuoi?</span><div class="seg">
+    <button class="opt" data-act="modo" data-v="ritiro" aria-pressed="${modo === 'ritiro'}">Ritiro<small>in pizzeria</small></button>
+    <button class="opt" data-act="modo" data-v="consegna" aria-pressed="${modo === 'consegna'}">A domicilio<small>${costo ? '+ ' + eur(costo) + (gratis ? ', gratis ' + gratis : '') : 'consegna gratis'}</small></button></div></div>`;
+}
+function vIndirizzo() {
+  const caps = (P.consegna.cap || []).filter(Boolean);
+  return `<div class="indirizzo">
+    <div class="field"><label class="label" for="c-via">Via e numero civico</label><input id="c-via" data-ind="via" value="${esc(indir.via)}" autocomplete="street-address" maxlength="120" placeholder="Via Roma 12"></div>
+    <div class="ind-r">
+      <div class="field"><label class="label" for="c-cap">CAP</label>${caps.length
+        ? `<select id="c-cap" data-ind="cap"><option value="">Scegli</option>${caps.map(c => `<option ${indir.cap === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>`
+        : `<input id="c-cap" data-ind="cap" value="${esc(indir.cap)}" inputmode="numeric" autocomplete="postal-code" maxlength="10">`}</div>
+      <div class="field"><label class="label" for="c-cit">Citofono</label><input id="c-cit" data-ind="citofono" value="${esc(indir.citofono)}" maxlength="60" placeholder="Rossi"></div>
+    </div>
+    <div class="field"><label class="label" for="c-note">Note per il rider (facoltativo)</label><input id="c-note" data-ind="note" value="${esc(indir.note)}" maxlength="200" placeholder="Scala B, terzo piano"></div>
+    ${caps.length ? `<span class="muted" style="font-size:12px">Consegniamo nei CAP ${esc(caps.join(', '))}.</span>` : ''}
+  </div>`;
+}
 function vPagamento() {
+  if (CONS()) return `<div class="field"><span class="label">Pagamento</span><span class="muted" style="font-size:14px">La consegna si paga con carta al momento dell'ordine: carta di credito o debito, Apple Pay o Google Pay. Il rider non porta il resto.</span></div>`;
   const m = modoPag();
   if (m === 'no') return '';
   if (m === 'obbligatorio') return `<div class="field"><span class="label">Pagamento</span><span class="muted" style="font-size:14px">Paghi online al momento dell'ordine: carta, PayPal, Apple Pay o Google Pay.</span></div>`;
@@ -390,10 +425,12 @@ function vPagamento() {
     <button class="opt" data-act="paga" data-v="al_ritiro" aria-pressed="${pagScelta === 'al_ritiro'}">Al ritiro<small>in pizzeria</small></button></div></div>`;
 }
 function vStima() {
-  if (!cart.length) return `<div class="stima"><span class="label">Orario di ritiro</span><span class="muted">Compare qui appena aggiungi una pizza.</span></div>`;
+  const cs = CONS();
+  if (!cart.length) return `<div class="stima"><span class="label">${cs ? 'Orario di consegna' : 'Orario di ritiro'}</span><span class="muted">Compare qui appena aggiungi una pizza.</span></div>`;
   const e = stimaRes;
-  if (!e) return `<div class="stima"><span class="label">Ritiro previsto</span><span class="muted">Calcolo in corso…</span></div>`;
+  if (!e || (cs && !e.consegna && !e.err)) return `<div class="stima"><span class="label">${cs ? 'Consegna prevista' : 'Ritiro previsto'}</span><span class="muted">Calcolo in corso…</span></div>`;
   if (e.err) return `<div class="stima err">${esc(e.err)}</div>`;
+  if (cs) return vStimaConsegna(e);
   return `<div class="stima ${e.oltre_chiusura ? 'err' : ''}"><span class="label">${TAV_COD ? 'Al tavolo verso le' : 'Ritiro previsto'}</span>
     <span class="ora">${ora(e.ritiro)}</span>
     <span class="muted" style="font-size:13px">${giorno(e.ritiro) ? esc(giorno(e.ritiro)) + ' · ' : ''}${e.pizze_davanti ? `${e.pizze_davanti} pizze in coda prima delle tue` : 'Il forno è libero'}</span>
@@ -405,6 +442,23 @@ function vStima() {
       ${e.nota ? `<span class="avviso">🔒 ${esc(e.nota)}</span>` : ''}
       ${e.timbri_guadagnati ? `<span class="muted" style="font-size:13px">Con questo ordine guadagni ${e.timbri_guadagnati} timbri</span>` : ''}
     </div>` : ''}`;
+}
+// consegna: finestra di 15 minuti, costo di consegna e quanto manca per averla gratis
+function vStimaConsegna(e) {
+  const k = e.consegna, sc = e.sconti || [];
+  return `<div class="stima ${e.oltre_chiusura ? 'err' : ''}"><span class="label">Consegna prevista</span>
+    <span class="ora">${ora(k.prevista)}<small class="muted" style="font-size:15px;font-family:var(--f-body)"> – ${ora(+new Date(k.prevista) + 15 * MIN)}</small></span>
+    <span class="muted" style="font-size:13px">${giorno(k.prevista) ? esc(giorno(k.prevista)) + ' · ' : ''}${e.pizze_davanti ? `${e.pizze_davanti} pizze in coda prima delle tue` : 'Il forno è libero'}. Sforniamo quando il rider è pronto a partire.</span>
+    ${e.oltre_chiusura ? '<span style="font-size:13px">Oltre l\'orario di chiusura: prova con meno pizze.</span>' : ''}</div>
+    <div class="sconti">
+      ${sc.map(x => `<div class="sc"><span>${esc(x.descrizione)}</span><span class="mono">−${eur(x.importo)}</span></div>`).join('')}
+      <div class="sc"><span>Consegna a domicilio</span><span class="mono">${k.gratis ? `<s class="muted">${eur(k.costo)}</s> gratis` : +k.applicato ? '+' + eur(k.applicato) : 'gratis'}</span></div>
+      <div class="sc tot"><span>Da pagare con carta</span><span class="mono">${eur(e.totale)}</span></div>
+      ${(k.mancano || []).map(a => `<span class="muted" style="font-size:13px">🛵 ${esc(a)}</span>`).join('')}
+      ${(e.avvisi || []).map(a => `<span class="avviso">${esc(a)}</span>`).join('')}
+      ${e.nota ? `<span class="avviso">🔒 ${esc(e.nota)}</span>` : ''}
+      ${e.timbri_guadagnati ? `<span class="muted" style="font-size:13px">Con questo ordine guadagni ${e.timbri_guadagnati} timbri</span>` : ''}
+    </div>`;
 }
 // L'orario lo calcola il database guardando tutti gli ordini già in coda
 let stimaTimer;
@@ -457,9 +511,11 @@ function renderModal() {
   if (done) {
     m.innerHTML = `<div class="overlay"><div class="done" role="dialog" aria-label="Ordine confermato">
       <span class="label">${TAV_COD ? 'Ordine inviato in cucina' : 'Ordine confermato'}</span><span class="num">${done.numero}</span>
-      <span class="muted">${TAV_COD ? `Grazie! Le pizze arrivano al ${esc(TAVOLO)} verso le` : `Grazie${done.nome ? ' ' + esc(done.nome) : ''}, passa a ritirare alle`}</span>
-      <span class="ora">${ora(done.ritiro)}${giorno(done.ritiro) ? ' · ' + esc(giorno(done.ritiro)) : ''}</span>
-      <span class="muted">${done.pagato ? 'Pagato online' : TAV_COD ? 'Da pagare alla cassa' : 'Totale da pagare al ritiro'}: <span class="mono">${eur(done.totale)}</span></span>
+      ${done.consegna && done.consegna_prevista ? `<span class="muted">Grazie${done.nome ? ' ' + esc(done.nome) : ''}, te la portiamo a casa tra le</span>
+      <span class="ora" style="font-size:30px">${finestra(done.consegna_prevista)}${giorno(done.consegna_prevista) ? ' · ' + esc(giorno(done.consegna_prevista)) : ''}</span>`
+      : `<span class="muted">${TAV_COD ? `Grazie! Le pizze arrivano al ${esc(TAVOLO)} verso le` : `Grazie${done.nome ? ' ' + esc(done.nome) : ''}, passa a ritirare alle`}</span>
+      <span class="ora">${ora(done.ritiro)}${giorno(done.ritiro) ? ' · ' + esc(giorno(done.ritiro)) : ''}</span>`}
+      <span class="muted">${done.pagato ? (done.consegna ? 'Pagato con carta' : 'Pagato online') : TAV_COD ? 'Da pagare alla cassa' : 'Totale da pagare al ritiro'}: <span class="mono">${eur(done.totale)}</span></span>
       <div class="track" id="done-turno">${done.turno ? vTurno(done.turno) : '<span class="muted">Controllo il turno…</span>'}</div>
       ${TOTEM ? `<div class="segui"><span class="qr">${qrSVG(`${location.origin}${location.pathname}?p=${encodeURIComponent(SLUG)}&segui=${done.id}`)}</span>
         <span class="muted" style="font-size:14px">Inquadra con il telefono per seguire il tuo turno mentre aspetti</span></div>` : ''}
@@ -552,13 +608,19 @@ const ACT = {
   aggiungi: () => { cart.push(B); B = null; errore = ''; stimaRes = null; render(); aggiornaStima(); toast('Aggiunta all\'ordine'); },
   togli: d => { cart.splice(+d.i, 1); stimaRes = null; render(); aggiornaStima(); },
   conferma: async () => {
-    if (!TAV_COD && !cliente.nome.trim()) { errore = 'Scrivi un nome, così ti chiamiamo al ritiro.'; render(); $('#c-nome')?.focus(); return; }
+    if (!TAV_COD && !cliente.nome.trim()) { errore = CONS() ? 'Scrivi il nome sul citofono.' : 'Scrivi un nome, così ti chiamiamo al ritiro.'; render(); $('#c-nome')?.focus(); return; }
+    if (CONS()) {
+      const caps = (P.consegna.cap || []).filter(Boolean);
+      const manca = indir.via.trim().length < 3 ? ['Scrivi via e numero civico.', '#c-via'] : caps.length && !caps.includes(indir.cap) ? ['Scegli il CAP.', '#c-cap']
+        : !telValido(cliente.tel) ? ['Scrivi un numero di telefono: serve al rider.', '#c-tel'] : null;
+      if (manca) { errore = manca[0]; render(); $(manca[1])?.focus(); return; }
+    }
     inviando = true; errore = ''; render();
     const online = pagaOnline();
     const { data, error } = await sb.rpc('invia_ordine', { p_pizzeria: P.id, p_nome: cliente.nome.trim(), p_righe: perRpc(cart),
       p_telefono: cliente.tel.trim() || null, p_canale: TOTEM ? 'totem' : 'web',
       p_preferito: cliente.quando ? new Date(+cliente.quando).toISOString() : null, p_pagamento: online ? 'online' : 'al_ritiro',
-      p_extra: TAV_COD ? { tavolo: TAV_COD } : perExtra() });
+      p_extra: TAV_COD ? { tavolo: TAV_COD } : CONS() ? { ...perExtra(), indirizzo: indir } : perExtra() });
     if (error) { inviando = false; errore = msgErr(error); render(); aggiornaStima(); return; }
     if (online && data.pagamento === 'online') {
       ultimo = { id: data.id }; lsSet(CHIAVE_ULTIMO, ultimo);
@@ -578,6 +640,7 @@ const ACT = {
     if (TOTEM) { clearTimeout(totemTimer); totemTimer = setTimeout(() => { done = null; render(); }, 20000); }
   },
   nuovo: () => { done = null; clearTimeout(totemTimer); render(); },
+  modo: d => { modo = d.v; errore = ''; stimaRes = null; render(); aggiornaStima(); },
   avvisami: async () => {
     try { const r = await Notification.requestPermission(); avvisi = r === 'granted'; } catch (e) { avvisi = false; }
     if (!avvisi) toast('Il telefono non permette gli avvisi: il turno si aggiorna comunque su questa pagina');
@@ -588,6 +651,7 @@ document.addEventListener('click', e => { const el = e.target.closest('[data-act
 document.addEventListener('input', e => {
   const t = e.target;
   if (t.dataset.f) { fid[t.dataset.f] = t.value.toUpperCase().trim(); aggiornaStima(); return; }
+  if (t.dataset.ind) { indir[t.dataset.ind] = t.value; lsSet('pz_ind_' + SLUG, indir); return; }
   if (!t.dataset.c) return;
   if (t.dataset.c === 'tel') { cliente.tel = t.value; cercaScheda(); return; }
   cliente[t.dataset.c] = t.value;

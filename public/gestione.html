@@ -163,7 +163,7 @@ function vProd() {
 async function caricaOrdini() {
   const inizioGiorno = new Date(); inizioGiorno.setHours(0, 0, 0, 0);
   const [a, b] = await Promise.all([
-    sb.from('ordini').select('*, righe_ordine(*), slot_forno(*)').eq('pizzeria_id', P.id).in('stato', ['ricevuto', 'preparazione', 'pronto']).order('ritiro'),
+    sb.from('ordini').select('*, righe_ordine(*), slot_forno(*)').eq('pizzeria_id', P.id).in('stato', ['ricevuto', 'preparazione', 'pronto', 'in_consegna']).order('ritiro'),
     sb.from('ordini').select('id', { count: 'exact', head: true }).eq('pizzeria_id', P.id).eq('stato', 'ritirato').gte('creato_il', inizioGiorno.toISOString())]);
   if (a.error) { toast(msgErr(a.error), true); return; }
   ordini = a.data; ritiratiOggi = b.count || 0;
@@ -196,7 +196,7 @@ function vCoda() {
   const cap = attivi.reduce((a, f) => a + +f.posti, 0) || 1;
   const tutti = ordini.flatMap(o => o.slot_forno.map(s => ({ risorsa: s.risorsa || 'forno', forno: s.forno_id || primo, stato: o.stato, start: +new Date(s.inizio), end: +new Date(s.fine), posti: s.posti })));
   const slots = tutti.filter(s => s.risorsa === 'forno');
-  const banco = tutti.filter(s => s.risorsa === 'banco' && s.stato !== 'pronto');
+  const banco = tutti.filter(s => s.risorsa === 'banco' && !['pronto', 'in_consegna'].includes(s.stato));
   const usati = (x, fid) => slots.reduce((a, s) => a + ((!fid || s.forno === fid) && s.start <= x && x < s.end ? s.posti : 0), 0);
   const alBanco = (x, fid) => banco.filter(s => s.forno === fid && s.start <= x && x < s.end).length;
   // un riquadro per ogni forno attivo: posti occupati e pizzaioli al lavoro
@@ -210,31 +210,46 @@ function vCoda() {
   const fornoDi = o => [...new Set(o.slot_forno.filter(s => (s.risorsa || 'forno') === 'forno').map(s => forni.find(f => f.id === (s.forno_id || primo))?.nome).filter(Boolean))];
   const bars = Array.from({ length: 12 }, (_, k) => { const x = now + k * 5 * MIN, u = Math.min(cap, usati(x)); return `<div class="${u >= cap ? 'full' : ''}" style="height:${Math.max(3, u / cap * 100)}%" title="${ora(x)}: ${u}/${cap} posti"></div>`; }).join('');
   const lab = Array.from({ length: 12 }, (_, k) => `<span>${k % 3 === 0 ? ora(now + k * 5 * MIN) : ''}</span>`).join('');
-  const nomi = { ricevuto: 'Ricevuto', preparazione: 'In preparazione', pronto: 'Pronto' };
+  const nomi = { ricevuto: 'Ricevuto', preparazione: 'In preparazione', pronto: 'Pronto', in_consegna: 'In consegna' };
   const next = { ricevuto: ['preparazione', 'Inizia'], preparazione: ['pronto', 'Segna pronto'], pronto: ['ritirato', 'Ritirato'] };
+  const nextCons = { ricevuto: next.ricevuto, preparazione: next.preparazione, pronto: ['in_consegna', '🛵 Parte il rider'], in_consegna: ['ritirato', 'Consegnato'] };
+  // rider: quanti sono fuori adesso e le prossime partenze
+  const cc = P.consegna || {}, rider = tutti.filter(s => s.risorsa === 'rider');
+  const riderOra = (() => { const d = new Date(now), hhmm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    for (const f of cc.rider_fasce || []) if (hhmm >= f.da && hhmm < f.a) return Math.max(0, +f.n); return Math.max(0, +cc.rider || 0); })();
+  const fuori = rider.filter(s => s.start <= now && now < s.end).length;
+  const partenze = ordini.filter(o => o.consegna && ['ricevuto', 'preparazione', 'pronto'].includes(o.stato)).sort((a, b) => new Date(a.ritiro) - new Date(b.ritiro)).slice(0, 3);
+  const pannelloRider = cc.attiva || ordini.some(o => o.consegna) ? `<div class="panel forno-p"><div class="top"><span class="label">Rider</span><span class="pill">Consegne</span></div>
+      <div class="forno-r"><span class="mono">${Math.min(fuori, Math.max(riderOra, fuori))}/${riderOra}</span><span class="muted">fuori adesso</span><div class="oven banco" style="--cap:${Math.max(1, Math.min(riderOra, 12))}">${Array.from({ length: Math.min(riderOra, 12) }, (_, i) => `<i class="${i < fuori ? 'on' : ''}"></i>`).join('')}</div></div>
+      <span class="muted" style="font-size:12px">${partenze.length ? 'Prossime partenze: ' + partenze.map(o => `<span class="mono">${ora(o.ritiro)}</span> #${o.numero}`).join(' · ') : 'Nessuna consegna in programma'}</span></div>` : '';
   const tk = ordini.map(o => {
     const mins = Math.round((new Date(o.ritiro) - now) / MIN);
-    const tav = o.canale === 'tavolo', nx = tav && o.stato === 'pronto' ? ['ritirato', 'Servito'] : next[o.stato];
+    const tav = o.canale === 'tavolo', cons = o.consegna, nx = cons ? nextCons[o.stato] : tav && o.stato === 'pronto' ? ['ritirato', 'Servito'] : next[o.stato];
+    const ind = o.indirizzo || {}, mappa = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent([ind.via, ind.cap].filter(Boolean).join(', '));
     return `<article class="ticket ${o.stato} ${tav ? 'al-tavolo' : ''}">
       ${tav ? `<span class="tav-badge">🍽️ ${esc(nomeTavolo(o.tavolo_id))}</span>` : ''}
+      ${cons ? `<span class="tav-badge cons-badge">🛵 A domicilio</span>` : ''}
       <div class="top"><span class="n">#${o.numero}</span><span class="pill ${o.stato}">${nomi[o.stato]}</span></div>
       ${forni.length > 1 && fornoDi(o).length ? `<span class="chi forno-t">🔥 ${esc(fornoDi(o).join(' + '))}</span>` : ''}
       ${o.preparato_da ? `<span class="chi">👨‍🍳 ${esc(nomeAddetto(o.preparato_da) || 'pizzaiolo')} · dalle ${ora(o.iniziato_il)}</span>` : ''}
       <div class="top"><span><b>${esc(o.nome_cliente)}</b> <span class="muted" style="font-size:12px">${tav ? 'in sala' : o.canale === 'totem' ? 'totem' : 'online'}</span>${o.telefono ? `<br><span class="muted mono" style="font-size:12px">${esc(o.telefono)}</span>` : ''}</span>
-        <span class="rit">${ora(o.ritiro)}<br><span class="muted" style="font-size:12px;font-family:var(--f-body)">${mins > 0 ? 'tra ' + mins + ' min' : mins === 0 ? 'adesso' : 'da ' + (-mins) + ' min'}</span></span></div>
+        <span class="rit">${cons ? '<span class="muted" style="font-size:11px;font-family:var(--f-body)">parte</span> ' : ''}${ora(o.ritiro)}<br><span class="muted" style="font-size:12px;font-family:var(--f-body)">${mins > 0 ? 'tra ' + mins + ' min' : mins === 0 ? 'adesso' : 'da ' + (-mins) + ' min'}</span></span></div>
+      ${cons ? `<div class="ind-t"><b>${esc(ind.via || '')}${ind.cap ? ' · ' + esc(ind.cap) : ''}</b>${ind.citofono ? `<span>Citofono: ${esc(ind.citofono)}</span>` : ''}${ind.note ? `<span class="muted">${esc(ind.note)}</span>` : ''}
+        <span class="muted">Dal cliente verso le <span class="mono">${o.consegna_prevista ? ora(o.consegna_prevista) : '—'}</span>${+o.costo_consegna ? ` · consegna ${eur(o.costo_consegna)}` : ' · consegna gratis'}</span>
+        <a href="${mappa}" target="_blank" rel="noopener">Apri in Maps</a></div>` : ''}
       <ul>${o.righe_ordine.map(r => {
         const det = [r.formato_nome, r.impasto_nome && r.impasto_nome !== 'Classico' ? r.impasto_nome : '',
           r.aggiunte.length ? '+ ' + r.aggiunte.map(x => x.nome).join(', ') : '', r.tolti.length ? 'senza ' + r.tolti.map(x => x.nome).join(', ') : ''].filter(Boolean).join(' · ');
         return `<li>${r.quantita}× ${esc(r.nome)}<small>${esc(det)}</small></li>`; }).join('')}</ul>
       ${(o.sconti || []).length ? `<div class="sconti-t">${o.sconti.map(x => `<span>${esc(x.descrizione)} −${eur(x.importo)}</span>`).join('')}</div>` : ''}
-      <div class="top"><span class="pill ${o.pagato ? 'pronto' : ''}">${o.pagato ? 'Pagato online' : tav ? 'Paga alla cassa' : 'Da pagare'}</span><span class="mono">${eur(o.totale)}</span></div>
+      <div class="top"><span class="pill ${o.pagato ? 'pronto' : ''}">${o.pagato ? (cons ? 'Pagato con carta' : 'Pagato online') : tav ? 'Paga alla cassa' : 'Da pagare'}</span><span class="mono">${eur(o.totale)}</span></div>
       <div class="acts"><button class="primary" data-act="stato" data-id="${o.id}" data-s="${nx[0]}">${nx[1]}</button>
         <button class="ghost danger" data-act="annulla" data-id="${o.id}">${conferma === o.id ? 'Tocca di nuovo per annullare' : 'Annulla'}</button></div>
     </article>`;
   }).join('');
   return `<div class="coda-bar"><h1 class="page-h">Coda forno</h1>
       <button class="ghost" data-act="ritardo">Siamo in ritardo: +5 min</button></div>
-    <div class="coda-forni">${pannelliForni}
+    <div class="coda-forni">${pannelliForni}${pannelloRider}
       <div class="panel tl-p"><span class="label">${attivi.length > 1 ? 'Tutti i forni' : 'Forno'}, prossimi 60 minuti</span><div class="tl">${bars}</div><div class="tl-x">${lab}</div></div>
     </div>
     <span class="label">${ordini.length} ${ordini.length === 1 ? "ordine" : "ordini"} da preparare${ritiratiOggi ? ` · ${ritiratiOggi} ritirati oggi` : ''}</span>
@@ -258,7 +273,7 @@ const ingrDi = id => D.pi.filter(x => x.pizza_id === id).map(x => x.ingrediente_
 const nomeIngr = id => D.ingredienti.find(g => g.id === id)?.nome || '';
 
 const SCHEDE_IMP = [['generale', 'Pizzeria'], ['forno', 'Forni e formati'], ['persone', 'Pizzaioli e accessi'], ['sala', 'Sala e tavoli'], ['listino', 'Listino'], ['ingredienti', 'Ingredienti e impasti'],
-  ['pagamenti', 'Pagamenti'], ['offerte', 'Fedeltà e offerte'], ['whatsapp', 'Messaggi WhatsApp']];
+  ['consegna', 'Consegna a domicilio'], ['pagamenti', 'Pagamenti'], ['offerte', 'Fedeltà e offerte'], ['whatsapp', 'Messaggi WhatsApp']];
 let impTab = lsGet('pz_imp_tab') || 'generale';
 function vImp() {
   const gen = (f, label, type = 'text', extra = '') => `<div class="field"><label class="label" for="p-${f}">${label}</label><input id="p-${f}" type="${type}" data-t="pizzerie" data-id="${P.id}" data-f="${f}" value="${esc(type === 'time' ? String(P[f]).slice(0, 5) : P[f])}" ${type === 'number' ? 'step="any" inputmode="decimal"' : ''} ${extra}></div>`;
@@ -334,6 +349,7 @@ function vImp() {
       <div class="tbl-wrap"><table><thead><tr><th>Nome</th><th>Sovrapprezzo €</th><th>Disponibile</th><th></th></tr></thead><tbody>${impasti}</tbody></table></div>
       <button class="ghost add" data-act="add" data-t="impasti">+ Aggiungi impasto</button></section>`,
     pagamenti: vPagamenti,
+    consegna: vConsegna,
     offerte: () => vFedelta('offerte'),
     whatsapp: () => vFedelta('messaggi'),
   };
@@ -369,6 +385,34 @@ function vPagamenti() {
           ${opt('no', 'Solo al ritiro')}${opt('facoltativo', 'Il cliente sceglie: online o al ritiro')}${opt('obbligatorio', 'Sempre online, prima del ritiro')}</select>
         ${!attivo ? '<span class="muted" style="font-size:13px">Le opzioni online si sbloccano quando il conto Stripe è attivo.</span>' : ''}</div>
     </div></section>`;
+}
+
+/* ---------- consegna a domicilio ---------- */
+const CONS_BASE = { attiva: false, costo: 3, gratis_pizze: null, gratis_importo: null, cap: [], viaggio: 15, rider: 1, rider_fasce: [] };
+function vConsegna() {
+  const c = P.consegna = { ...CONS_BASE, ...(P.consegna || {}) }, pag = !!P.pagamenti_attivi;
+  const num = (k, label, extra = '', vuoto = false) => `<div class="field"><label class="label" for="cons-${k}">${label}</label>
+    <input id="cons-${k}" type="number" step="any" inputmode="decimal" data-cons="${k}" ${vuoto ? 'data-vuoto' : ''} value="${c[k] ?? ''}" ${extra}></div>`;
+  return `<section class="set-sec"><h2 class="sec-h">Consegna a domicilio</h2>
+    <p class="muted">Il cliente sceglie se ritirare o farsela portare a casa. L'app calcola quando il rider è libero e fa uscire la pizza dal forno quando il rider può partire, così non si fredda sul banco.</p>
+    ${pag ? '' : '<div class="avviso">La consegna si paga sempre con carta. Prima collega Stripe in Impostazioni → Pagamenti, poi potrai attivarla.</div>'}
+    <label class="check"><input type="checkbox" id="cons-attiva" data-cons="attiva" ${c.attiva && pag ? 'checked' : ''} ${pag ? '' : 'disabled'}>
+      <span><b>Consegna attiva</b><br><span class="muted" style="font-size:13px">Si ordina solo dal telefono e si paga sempre con carta al momento dell'ordine.</span></span></label></section>
+    <section class="set-sec"><h2 class="sec-h">Costo</h2>
+    <p class="muted">Un costo unico per tutte le consegne. Lascia vuote le soglie che non usi.</p>
+    <div class="grid-gen">${num('costo', 'Costo di consegna (€)', 'min="0"')}${num('gratis_pizze', 'Gratis da quante pizze', 'min="0" placeholder="nessuna soglia"', true)}${num('gratis_importo', 'Gratis da un ordine di (€)', 'min="0" placeholder="nessuna soglia"', true)}</div>
+    <p class="muted" style="font-size:13px">Il cliente vede quanto gli manca per averla gratis. L'importo conta le pizze prima degli sconti.</p></section>
+    <section class="set-sec"><h2 class="sec-h">Dove e quanto ci vuole</h2>
+    <div class="grid-gen">${num('viaggio', 'Minuti di viaggio (solo andata)', 'min="1"')}
+      <div class="field"><label class="label" for="cons-cap">CAP in cui consegni</label><input id="cons-cap" data-cons="cap" value="${esc((c.cap || []).join(', '))}" placeholder="00100, 00118"></div></div>
+    <p class="muted" style="font-size:13px">Il rider è occupato per andata, consegna e ritorno. Con i CAP vuoti il cliente può scrivere qualsiasi indirizzo.</p></section>
+    <section class="set-sec"><h2 class="sec-h">Rider</h2>
+    <div class="grid-gen">${num('rider', 'Rider di solito', 'min="0"')}</div>
+    <div class="pz-fasce"><span class="label">Rider in certe ore</span>${(c.rider_fasce || []).map((x, i) => `<div class="fascia">
+      <input type="time" aria-label="dalle" data-rf="${i}.da" value="${esc(x.da)}"> – <input type="time" aria-label="alle" data-rf="${i}.a" value="${esc(x.a)}">
+      <input type="number" min="0" aria-label="rider" data-rf="${i}.n" value="${esc(x.n)}" style="width:70px"> rider
+      <button class="del" data-act="rfDel" data-i="${i}" aria-label="Togli fascia">×</button></div>`).join('')}
+      <button class="ghost small" data-act="rfAdd">+ Fascia oraria</button></div></section>`;
 }
 
 /* ---------- fedeltà ---------- */
@@ -738,6 +782,8 @@ const ACT = {
   },
   fzAdd: async d => { const fo = forni.find(x => x.id === d.f); fo.pizzaioli_fasce = [...(fo.pizzaioli_fasce || []), { da: '19:30', a: '22:00', n: 2 }]; if (await salva('forni', fo.id, { pizzaioli_fasce: fo.pizzaioli_fasce })) render(); },
   fzDel: async d => { const fo = forni.find(x => x.id === d.f); fo.pizzaioli_fasce.splice(+d.i, 1); if (await salva('forni', fo.id, { pizzaioli_fasce: fo.pizzaioli_fasce })) render(); },
+  rfAdd: async () => { P.consegna.rider_fasce = [...(P.consegna.rider_fasce || []), { da: '19:30', a: '21:30', n: 2 }]; if (await salva('pizzerie', P.id, { consegna: P.consegna })) render(); },
+  rfDel: async d => { P.consegna.rider_fasce.splice(+d.i, 1); if (await salva('pizzerie', P.id, { consegna: P.consegna })) render(); },
   pzfAdd: async () => { P.pizzaioli_fasce = [...(P.pizzaioli_fasce || []), { da: '19:30', a: '22:00', n: 2 }]; if (await salva('pizzerie', P.id, { pizzaioli_fasce: P.pizzaioli_fasce })) render(); },
   pzfDel: async d => { P.pizzaioli_fasce.splice(+d.i, 1); if (await salva('pizzerie', P.id, { pizzaioli_fasce: P.pizzaioli_fasce })) render(); },
   fasciaAdd: async () => { P.fedelta.fasce.fasce = [...(P.fedelta.fasce.fasce || []), { da: '18:00', a: '19:00', perc: 10 }]; if (await salva('pizzerie', P.id, { fedelta: P.fedelta })) render(); },
@@ -833,6 +879,23 @@ document.addEventListener('change', async e => {
     return;
   }
   if (t.dataset.t === 'ingredienti' && t.dataset.f === 'disponibile') return cambiaDisponibile(t);
+  if (t.dataset.rf) {
+    const [i, k] = t.dataset.rf.split('.'); const x = P.consegna.rider_fasce[+i]; if (!x) return;
+    x[k] = k === 'n' ? Math.max(0, Math.round(+t.value || 0)) : t.value;
+    await salva('pizzerie', P.id, { consegna: P.consegna });
+    return;
+  }
+  if (t.dataset.cons) {
+    const k = t.dataset.cons, c = P.consegna = { ...CONS_BASE, ...(P.consegna || {}) };
+    let v;
+    if (t.type === 'checkbox') v = t.checked;
+    else if (k === 'cap') { v = [...new Set(t.value.split(/[\s,;]+/).map(x => x.trim()).filter(Boolean))]; t.value = v.join(', '); }
+    else if (t.value.trim() === '' && t.dataset.vuoto !== undefined) v = null;
+    else { v = parseFloat(String(t.value).replace(',', '.')); if (!isFinite(v) || v < 0) return toast('Scrivi un numero', true); if (['gratis_pizze', 'rider'].includes(k)) v = Math.round(v); if (k === 'viaggio') v = Math.max(1, v); }
+    c[k] = v;
+    if (await salva('pizzerie', P.id, { consegna: c }) && t.type === 'checkbox') render();
+    return;
+  }
   if (t.dataset.pzf) {
     const [i, k] = t.dataset.pzf.split('.');
     const v = k === 'n' ? Math.max(0, Math.round(+t.value || 0)) : t.value;
