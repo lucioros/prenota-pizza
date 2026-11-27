@@ -195,7 +195,7 @@ function vUltimo() {
   const puoAvvisare = 'Notification' in window && !avvisi && ['ricevuto', 'preparazione', 'pronto'].includes(s.stato);
   return `<div class="track ${s.stato}"><span class="label">Il tuo ordine #${s.numero}${s.tavolo ? ' · ' + esc(s.tavolo) : ''}</span>
     ${vTurno(s)}
-    <span class="muted" style="font-size:13px">${s.consegna && s.consegna_prevista ? `Consegna tra le <span class="mono">${finestra(s.consegna_prevista)}</span>` : `${tav ? 'Previsto verso le' : 'Ritiro alle'} <span class="mono">${ora(s.ritiro)}</span>`} · ${eur(s.totale)}${s.pagato ? ' · pagato' : ''}</span>
+    <span class="muted" style="font-size:13px">${s.consegna && s.consegna_prevista ? `Consegna tra le <span class="mono">${ora(s.consegna_prevista)}</span> e le <span class="mono">${ora(+new Date(s.consegna_prevista) + 15 * MIN)}</span>` : `${tav ? 'Previsto verso le' : 'Ritiro alle'} <span class="mono">${ora(s.ritiro)}</span>`} · ${eur(s.totale)}${s.pagato ? ' · pagato' : ''}</span>
     ${puoAvvisare ? '<button class="ghost small" data-act="avvisami">🔔 Avvisami quando tocca a me e quando è pronta</button>' : avvisi ? '<span class="muted" style="font-size:12px">🔔 Ti avvisiamo qui, tieni aperta la pagina</span>' : ''}</div>`;
 }
 // avviso del telefono (se il cliente l'ha permesso) quando cambia qualcosa di importante
@@ -399,7 +399,8 @@ function vModo() {
   const gratis = [c.gratis_pizze ? `da ${c.gratis_pizze} pizze` : '', c.gratis_importo ? `da ${eur(c.gratis_importo)}` : ''].filter(Boolean).join(' o ');
   return `<div class="field"><span class="label">Come la vuoi?</span><div class="seg">
     <button class="opt" data-act="modo" data-v="ritiro" aria-pressed="${modo === 'ritiro'}">Ritiro<small>in pizzeria</small></button>
-    <button class="opt" data-act="modo" data-v="consegna" aria-pressed="${modo === 'consegna'}">A domicilio<small>${costo ? '+ ' + eur(costo) + (gratis ? ', gratis ' + gratis : '') : 'consegna gratis'}</small></button></div></div>`;
+    <button class="opt" data-act="modo" data-v="consegna" aria-pressed="${modo === 'consegna'}">A domicilio<small>${costo ? '+ ' + eur(costo) : 'gratis'}</small></button></div>
+    ${costo && gratis ? `<span class="muted" style="font-size:12px">Consegna gratis ${esc(gratis)}.</span>` : ''}</div>`;
 }
 function vIndirizzo() {
   const caps = (P.consegna.cap || []).filter(Boolean);
