@@ -60,13 +60,18 @@ function pizzaSVG(ingredienti, opz = {}) {
   const rossa = opz.rossa !== false;
   const out = [];
   const R = 34; // raggio utile per i condimenti
-  const punto = () => { const a = rnd() * Math.PI * 2, d = Math.sqrt(rnd()) * R; return [50 + Math.cos(a) * d, 50 + Math.sin(a) * d]; };
+  // con opz.spicchi (una lista di ingredienti per spicchio) ogni gusto sta nella sua fetta
+  let a0 = 0, a1 = Math.PI * 2, rMin = 0;
+  const punto = () => { const a = a0 + rnd() * (a1 - a0), d = rMin + Math.sqrt(rnd()) * (R - rMin); return [50 + Math.cos(a) * d, 50 + Math.sin(a) * d]; };
   // crosta, salsa, mozzarella della base
   out.push(`<circle cx="50" cy="50" r="48" fill="#d99a52"/><circle cx="50" cy="50" r="48" fill="none" stroke="#b5733a" stroke-width="1.2"/>`);
   for (let i = 0; i < 9; i++) { const a = rnd() * Math.PI * 2; out.push(`<circle cx="${50 + Math.cos(a) * 45}" cy="${50 + Math.sin(a) * 45}" r="${1.6 + rnd() * 1.6}" fill="#8f4f22" opacity=".35"/>`); }
   out.push(`<circle cx="50" cy="50" r="41" fill="${rossa ? '#c9402c' : '#f3e7c8'}"/>`);
   for (let i = 0; i < 7; i++) { const [x, y] = punto(); out.push(`<ellipse cx="${x}" cy="${y}" rx="${7 + rnd() * 5}" ry="${5 + rnd() * 4}" transform="rotate(${rnd() * 180} ${x} ${y})" fill="#fbf3dc" opacity="${rossa ? .92 : .7}"/>`); }
-  for (const g of ingredienti) {
+  const spicchi = opz.spicchi && opz.spicchi.length > 1 ? opz.spicchi : [ingredienti || []];
+  spicchi.forEach((lista, si) => {
+  if (spicchi.length > 1) { const w = Math.PI * 2 / spicchi.length; a0 = -Math.PI / 2 + si * w + .09; a1 = a0 + w - .18; rMin = 4; }
+  for (const g of lista) {
     if (!g) continue;
     const { c, s } = aspetto(g);
     const n = { disc: 6, ring: 7, strip: 6, leaf: 5, dot: 16, blob: 5, crumb: 11, mushroom: 6, stick: 6, flake: 9, cube: 8 }[s] || 6;
@@ -87,5 +92,7 @@ function pizzaSVG(ingredienti, opz = {}) {
       }
     }
   }
+  });
+  if (spicchi.length > 1) for (let i = 0; i < spicchi.length; i++) { const a = -Math.PI / 2 + i * Math.PI * 2 / spicchi.length; out.push(`<line x1="50" y1="50" x2="${50 + Math.cos(a) * 46}" y2="${50 + Math.sin(a) * 46}" stroke="#8f4f22" stroke-opacity=".55" stroke-width="1.1"/>`); }
   return `<svg class="pizza-svg" viewBox="0 0 100 100" role="img" aria-label="${(opz.titolo || 'Pizza').replace(/"/g, '')}" focusable="false">${out.join('')}</svg>`;
 }

@@ -240,7 +240,8 @@ function vCoda() {
       <ul>${o.righe_ordine.map(r => {
         const det = [r.formato_nome, r.impasto_nome && r.impasto_nome !== 'Classico' ? r.impasto_nome : '',
           r.aggiunte.length ? '+ ' + r.aggiunte.map(x => x.nome).join(', ') : '', r.tolti.length ? 'senza ' + r.tolti.map(x => x.nome).join(', ') : ''].filter(Boolean).join(' · ');
-        return `<li>${r.quantita}× ${esc(r.nome)}<small>${esc(det)}</small></li>`; }).join('')}</ul>
+        const gusti = (r.gusti || []).map(g => `<small class="gusto-t"><b>${r.gusti.length === 2 ? '½' : '1/' + r.gusti.length} ${esc(g.nome)}</b>${(g.aggiunte || []).length ? ' + ' + esc(g.aggiunte.map(x => x.nome).join(', ').toLowerCase()) : ''}${(g.tolti || []).length ? ' · senza ' + esc(g.tolti.map(x => x.nome).join(', ').toLowerCase()) : ''}</small>`).join('');
+        return `<li>${r.quantita}× ${esc(r.tipo === 'multi' ? (r.gusti.length === 2 ? 'Metà e metà' : r.gusti.length + ' gusti') : r.nome)}<small>${esc(det)}</small>${gusti}</li>`; }).join('')}</ul>
       ${(o.sconti || []).length ? `<div class="sconti-t">${o.sconti.map(x => `<span>${esc(x.descrizione)} −${eur(x.importo)}</span>`).join('')}</div>` : ''}
       <div class="top"><span class="pill ${o.pagato ? 'pronto' : ''}">${o.pagato ? (cons ? 'Pagato con carta' : 'Pagato online') : tav ? 'Paga alla cassa' : 'Da pagare'}</span><span class="mono">${eur(o.totale)}</span></div>
       <div class="acts"><button class="primary" data-act="stato" data-id="${o.id}" data-s="${nx[0]}">${nx[1]}</button>
@@ -282,7 +283,7 @@ function vImp() {
     : `<td><input type="${type}" id="${t}-${row.id}-${f}" data-t="${t}" data-id="${row.id}" data-f="${f}" value="${esc(row[f])}" ${type === 'number' ? 'step="any" inputmode="decimal"' : ''} ${extra} aria-label="${f}"></td>`;
   const del = (t, row) => `<td class="c"><button class="del ${conferma === row.id ? 'sure' : ''}" data-act="del" data-t="${t}" data-id="${row.id}" aria-label="Elimina">${conferma === row.id ? 'Elimina?' : '×'}</button></td>`;
   const cap = Math.max(0, ...forni.filter(f => f.attivo).map(f => +f.posti));
-  const formati = D.formati.map(f => `<tr>${cell('formati', f, 'nome')}${cell('formati', f, 'preparazione', 'number', 'min="0"')}${cell('formati', f, 'minuti', 'number', 'min="0.25"')}${cell('formati', f, 'posti', 'number', 'min="1"')}${cell('formati', f, 'supplemento', 'number')}${cell('formati', f, 'moltiplicatore_aggiunte', 'number')}${cell('formati', f, 'attivo', 'checkbox')}${del('formati', f)}</tr>
+  const formati = D.formati.map(f => `<tr>${cell('formati', f, 'nome')}${cell('formati', f, 'preparazione', 'number', 'min="0"')}${cell('formati', f, 'minuti', 'number', 'min="0.25"')}${cell('formati', f, 'posti', 'number', 'min="1"')}${cell('formati', f, 'supplemento', 'number')}${cell('formati', f, 'moltiplicatore_aggiunte', 'number')}${cell('formati', f, 'gusti_max', 'number', 'min="1" max="8" step="1"')}${cell('formati', f, 'gusti_min', 'number', 'min="2" max="8" step="1"')}${cell('formati', f, 'attivo', 'checkbox')}${del('formati', f)}</tr>
     ${+f.posti > cap ? `<tr><td colspan="8" class="warn-line">Questo formato occupa più posti di quanti ne abbia il forno più grande tra quelli attivi.</td></tr>` : ''}`).join('');
   const impasti = D.impasti.map(m => `<tr>${cell('impasti', m, 'nome')}${cell('impasti', m, 'sovrapprezzo', 'number')}${cell('impasti', m, 'disponibile', 'checkbox')}${del('impasti', m)}</tr>`).join('');
   const cats = [...new Set([...CATS, ...D.ingredienti.map(g => g.categoria)])];
@@ -327,7 +328,8 @@ function vImp() {
       <div class="grid-gen">${gen('margine_minuti', 'Margine di sicurezza (min)', 'number', 'min="0"')}</div></section>
       <section class="set-sec"><h2 class="sec-h">Formati</h2>
       <p class="muted">Preparazione: tempo medio di un pizzaiolo per stendere e condire una pizza. Cottura: quanto resta nel forno. Puoi usare i decimali, per esempio 1,5 per un minuto e mezzo. I posti dicono quanto spazio occupa nel forno: con 6 posti entrano 6 normali oppure 3 famiglia. Il supplemento si aggiunge al prezzo di listino; il moltiplicatore si applica al prezzo degli ingredienti aggiunti.</p>
-      <div class="tbl-wrap"><table><thead><tr><th>Nome</th><th>Preparazione (min)</th><th>Cottura (min)</th><th>Posti nel forno</th><th>Supplemento €</th><th>× aggiunte</th><th>Attivo</th><th></th></tr></thead><tbody>${formati}</tbody></table></div>
+      <div class="tbl-wrap"><table><thead><tr><th>Nome</th><th>Preparazione (min)</th><th>Cottura (min)</th><th>Posti nel forno</th><th>Supplemento €</th><th>× aggiunte</th><th>Gusti al massimo</th><th>Gusti al minimo</th><th>Attivo</th><th></th></tr></thead><tbody>${formati}</tbody></table></div>
+      <p class="muted" style="font-size:13px">Gusti: in quanti gusti il cliente può dividere una pizza di quel formato. Con 1 al massimo la pizza non si divide. Il minimo vale quando il cliente sceglie più gusti, e parte da 2.</p>
       <button class="ghost add" data-act="add" data-t="formati">+ Aggiungi formato</button></section>`,
     listino: () => `<section class="set-sec"><h2 class="sec-h">Pizze del listino</h2>
       <p class="muted">Prezzo della pizza in formato normale. Per gli altri formati si aggiunge il supplemento del formato.</p>
@@ -336,6 +338,12 @@ function vImp() {
       <section class="set-sec"><h2 class="sec-h">Pizza personalizzata</h2>
       <p class="muted">Il cliente parte da questa base e aggiunge gli ingredienti che vuole.</p>
       <div class="grid-gen">${gen('prezzo_base_pers', 'Prezzo base (€)', 'number')}${gen('descrizione_base', 'Base sempre inclusa')}</div></section>
+      <section class="set-sec"><h2 class="sec-h">Pizze a più gusti</h2>
+      <p class="muted">Quanti gusti per formato si imposta in Forni e formati. Le aggiunte di un gusto si pagano per la sua parte di pizza.</p>
+      <div class="field" style="max-width:420px"><label class="label" for="p-prezzo_gusti">Prezzo della pizza a più gusti</label>
+        <select id="p-prezzo_gusti" data-t="pizzerie" data-id="${P.id}" data-f="prezzo_gusti">
+          <option value="max" ${P.prezzo_gusti !== 'media' ? 'selected' : ''}>Quello del gusto più caro</option>
+          <option value="media" ${P.prezzo_gusti === 'media' ? 'selected' : ''}>La media dei gusti scelti</option></select></div></section>
       <section class="set-sec"><h2 class="sec-h">Ingredienti tolti</h2>
       <label class="check"><input type="checkbox" id="p-sconto_tolti" data-t="pizzerie" data-id="${P.id}" data-f="sconto_tolti" ${P.sconto_tolti ? 'checked' : ''}>
         <span>Se il cliente toglie un ingrediente da una pizza del listino, il prezzo scende del costo di quell'ingrediente</span></label></section>`,
@@ -656,7 +664,7 @@ async function salva(t, id, patch) {
   toast('Salvato'); return true;
 }
 const NUOVI = {
-  formati: () => ({ nome: 'Nuovo formato', preparazione: 2, minuti: 6, posti: 1, supplemento: 0, moltiplicatore_aggiunte: 1, ordine: D.formati.length + 1 }),
+  formati: () => ({ nome: 'Nuovo formato', preparazione: 2, minuti: 6, posti: 1, supplemento: 0, moltiplicatore_aggiunte: 1, gusti_min: 2, gusti_max: 1, ordine: D.formati.length + 1 }),
   impasti: () => ({ nome: 'Nuovo impasto', sovrapprezzo: 0, ordine: D.impasti.length + 1 }),
   ingredienti: () => ({ nome: 'Nuovo ingrediente', categoria: 'Extra', prezzo: 1, ordine: D.ingredienti.length + 1 }),
   pizze: () => ({ nome: 'Nuova pizza', prezzo: 7, ordine: D.pizze.length + 1 }),
