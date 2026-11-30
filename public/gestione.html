@@ -283,7 +283,7 @@ function vImp() {
     : `<td><input type="${type}" id="${t}-${row.id}-${f}" data-t="${t}" data-id="${row.id}" data-f="${f}" value="${esc(row[f])}" ${type === 'number' ? 'step="any" inputmode="decimal"' : ''} ${extra} aria-label="${f}"></td>`;
   const del = (t, row) => `<td class="c"><button class="del ${conferma === row.id ? 'sure' : ''}" data-act="del" data-t="${t}" data-id="${row.id}" aria-label="Elimina">${conferma === row.id ? 'Elimina?' : '×'}</button></td>`;
   const cap = Math.max(0, ...forni.filter(f => f.attivo).map(f => +f.posti));
-  const formati = D.formati.map(f => `<tr>${cell('formati', f, 'nome')}${cell('formati', f, 'preparazione', 'number', 'min="0"')}${cell('formati', f, 'minuti', 'number', 'min="0.25"')}${cell('formati', f, 'posti', 'number', 'min="1"')}${cell('formati', f, 'supplemento', 'number')}${cell('formati', f, 'moltiplicatore_aggiunte', 'number')}${cell('formati', f, 'gusti_max', 'number', 'min="1" max="8" step="1"')}${+f.gusti_max > 1 ? cell('formati', f, 'gusti_min', 'number', `min="2" max="${f.gusti_max}" step="1"`) : '<td class="muted" title="Questo formato non si divide">—</td>'}${cell('formati', f, 'attivo', 'checkbox')}${del('formati', f)}</tr>
+  const formati = D.formati.map(f => `<tr>${cell('formati', f, 'nome')}${cell('formati', f, 'preparazione', 'number', 'min="0"')}${cell('formati', f, 'minuti', 'number', 'min="0.25"')}${cell('formati', f, 'posti', 'number', 'min="1"')}${cell('formati', f, 'supplemento', 'number')}${cell('formati', f, 'moltiplicatore_aggiunte', 'number')}${cell('formati', f, 'gusti_max', 'number', 'min="1" max="8" step="1"')}${cell('formati', f, 'attivo', 'checkbox')}${del('formati', f)}</tr>
     ${+f.posti > cap ? `<tr><td colspan="8" class="warn-line">Questo formato occupa più posti di quanti ne abbia il forno più grande tra quelli attivi.</td></tr>` : ''}`).join('');
   const impasti = D.impasti.map(m => `<tr>${cell('impasti', m, 'nome')}${cell('impasti', m, 'sovrapprezzo', 'number')}${cell('impasti', m, 'disponibile', 'checkbox')}${del('impasti', m)}</tr>`).join('');
   const cats = [...new Set([...CATS, ...D.ingredienti.map(g => g.categoria)])];
@@ -328,8 +328,8 @@ function vImp() {
       <div class="grid-gen">${gen('margine_minuti', 'Margine di sicurezza (min)', 'number', 'min="0"')}</div></section>
       <section class="set-sec"><h2 class="sec-h">Formati</h2>
       <p class="muted">Preparazione: tempo medio di un pizzaiolo per stendere e condire una pizza. Cottura: quanto resta nel forno. Puoi usare i decimali, per esempio 1,5 per un minuto e mezzo. I posti dicono quanto spazio occupa nel forno: con 6 posti entrano 6 normali oppure 3 famiglia. Il supplemento si aggiunge al prezzo di listino; il moltiplicatore si applica al prezzo degli ingredienti aggiunti.</p>
-      <div class="tbl-wrap"><table><thead><tr><th>Nome</th><th>Preparazione (min)</th><th>Cottura (min)</th><th>Posti nel forno</th><th>Supplemento €</th><th>× aggiunte</th><th>Gusti al massimo</th><th>Gusti al minimo</th><th>Attivo</th><th></th></tr></thead><tbody>${formati}</tbody></table></div>
-      <p class="muted" style="font-size:13px">Gusti: in quanti gusti il cliente può dividere una pizza di quel formato. Con 1 al massimo la pizza resta intera e il minimo non serve. Se si divide, il minimo parte da 2: per esempio una famiglia da 2 a 4 gusti.</p>
+      <div class="tbl-wrap"><table><thead><tr><th>Nome</th><th>Preparazione (min)</th><th>Cottura (min)</th><th>Posti nel forno</th><th>Supplemento €</th><th>× aggiunte</th><th>Gusti, fino a</th><th>Attivo</th><th></th></tr></thead><tbody>${formati}</tbody></table></div>
+      <p class="muted" style="font-size:13px">Gusti: ogni pizza ha almeno un gusto. Qui scegli fino a quanti gusti il cliente può metterne in una pizza di quel formato: con 1 resta intera, con 2 è metà e metà, con 4 il cliente sceglie da 1 a 4 gusti.</p>
       <button class="ghost add" data-act="add" data-t="formati">+ Aggiungi formato</button></section>`,
     listino: () => `<section class="set-sec"><h2 class="sec-h">Pizze del listino</h2>
       <p class="muted">Prezzo della pizza in formato normale. Per gli altri formati si aggiunge il supplemento del formato.</p>
@@ -933,7 +933,7 @@ document.addEventListener('change', async e => {
   if (t.dataset.t === 'pizzerie') { P[t.dataset.f] = val; $('#brand').textContent = P.nome; if (t.dataset.f === 'capacita_forno') render(); }
   else if (t.dataset.t === 'formati' && t.dataset.f.startsWith('gusti_')) {
     // il database rende coerenti minimo e massimo: rileggo la riga e ridisegno
-    const { data } = await sb.from('formati').select('gusti_min, gusti_max').eq('id', t.dataset.id).maybeSingle();
+    const { data } = await sb.from('formati').select('gusti_max').eq('id', t.dataset.id).maybeSingle();
     const row = D.formati.find(x => x.id === t.dataset.id); if (row && data) Object.assign(row, data); render();
   }
   else { const row = D[t.dataset.t].find(x => x.id === t.dataset.id); if (row) row[t.dataset.f] = val; if (t.dataset.f === 'posti' || t.dataset.t === 'forni') render(); }
