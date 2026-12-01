@@ -131,11 +131,12 @@ async function carica() {
     sb.from('pizze').select('*, pizza_ingredienti(ingrediente_id)').eq('pizzeria_id', P.id).eq('attiva', true).order('ordine'),
     sb.from('categorie_menu').select('*').eq('pizzeria_id', P.id).eq('attiva', true).order('ordine').order('nome'),
     sb.from('prodotti').select('*').eq('pizzeria_id', P.id).order('ordine').order('nome')]);
-  const err = [f, i, g, z, cm, pr].find(x => x.error);
+  const err = [f, i, g, z].find(x => x.error);
   if (err) { toast(msgErr(err.error), true); return; }
   formati = f.data; impasti = i.data; ingr = g.data;
   pizze = z.data.map(p => ({ ...p, ingr: p.pizza_ingredienti.map(x => x.ingrediente_id) }));
-  categorie = cm.data; prodotti = pr.data.filter(x => categorie.some(c => c.id === x.categoria_id));
+  // l'altro menu è un'aggiunta: se non si carica, le pizze si ordinano lo stesso
+  categorie = cm.error ? [] : cm.data || []; prodotti = pr.error ? [] : (pr.data || []).filter(x => categorie.some(c => c.id === x.categoria_id));
   // tieni nel carrello solo ciò che esiste ancora
   cart = cart.filter(r => r.tipo === 'prodotto' ? PR(r.prodotto)?.disponibile
     : formati.some(f => f.id === r.formato) && (r.tipo === 'pers' || (r.tipo === 'multi' ? r.gusti.every(g => PZ(g.pizza)) : PZ(r.pizza))));
