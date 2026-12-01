@@ -248,6 +248,7 @@ function vUltimo() {
   return `<div class="track ${s.stato}"><span class="label">Il tuo ordine #${s.numero}${s.tavolo ? ' · ' + esc(s.tavolo) : ''}</span>
     ${vTurno(s)}
     <span class="muted" style="font-size:13px">${s.consegna && s.consegna_prevista ? `Consegna tra le <span class="mono">${ora(s.consegna_prevista)}</span> e le <span class="mono">${ora(+new Date(s.consegna_prevista) + 15 * MIN)}</span>` : `${tav ? 'Previsto verso le' : 'Ritiro alle'} <span class="mono">${ora(s.ritiro)}</span>`} · ${eur(s.totale)}${s.pagato ? ' · pagato' : ''}</span>
+    ${s.stato !== 'annullato' ? `<button class="ghost small" data-act="conto" data-id="${esc(ultimo.id)}">👥 Dividi il conto</button>` : ''}
     ${puoAvvisare ? '<button class="ghost small" data-act="avvisami">🔔 Avvisami quando tocca a me e quando è pronta</button>' : avvisi ? '<span class="muted" style="font-size:12px">🔔 Ti avvisiamo qui, tieni aperta la pagina</span>' : ''}</div>`;
 }
 // avviso del telefono (se il cliente l'ha permesso) quando cambia qualcosa di importante
@@ -306,7 +307,8 @@ function vCarrello() {
       ${ingrRiga(r).length ? `<span class="ics" aria-hidden="true">${ingrRiga(r).map(icona).join(' ')}</span>` : ''}</li>`;
   }).join('');
   return `<h2>Il tuo ordine</h2>
-    ${cart.length ? `<ul class="lines">${righe}</ul><div class="tot"><span>Totale</span><span class="mono">${eur(totale(cart))}</span></div>`
+    ${cart.length ? `<ul class="lines">${righe}</ul><div class="tot"><span>Totale</span><span class="mono">${eur(totale(cart))}</span></div>
+      ${cart.reduce((a, r) => a + r.qta, 0) > 1 ? '<button class="ghost small dc-btn" data-act="conto">👥 Dividi il conto</button>' : ''}`
       : `<p class="muted" style="margin:0">Ancora vuoto. Tocca una pizza per aggiungerla.</p>`}
     ${vModo()}
     <div class="field"><label class="label" for="c-nome">${TAV_COD ? 'Nome (facoltativo)' : CONS() ? 'Nome sul citofono' : 'Nome per il ritiro'}</label><input id="c-nome" data-c="nome" value="${esc(cliente.nome)}" autocomplete="given-name" maxlength="60"></div>
@@ -590,6 +592,7 @@ function renderModal() {
       <div class="track" id="done-turno">${done.turno ? vTurno(done.turno) : '<span class="muted">Controllo il turno…</span>'}</div>
       ${TOTEM ? `<div class="segui"><span class="qr">${qrSVG(`${location.origin}${location.pathname}?p=${encodeURIComponent(SLUG)}&segui=${done.id}`)}</span>
         <span class="muted" style="font-size:14px">Inquadra con il telefono per seguire il tuo turno mentre aspetti</span></div>` : ''}
+      <button class="ghost" data-act="conto" data-id="${esc(done.id)}">👥 Dividi il conto</button>
       ${vDoneFid()}
       ${TOTEM ? '<span class="muted" style="font-size:13px">Ricorda il numero: ti chiamiamo con questo.</span>' : '<span class="muted" style="font-size:13px">Il turno si aggiorna da solo su questa pagina.</span>'}
       <button class="primary" data-act="nuovo" style="margin-top:8px">${TOTEM ? 'Fine' : 'Chiudi'}</button></div></div>`; return;
@@ -672,6 +675,104 @@ function vMulti() {
       <button class="primary" data-act="aggiungi">${manca >= 0 ? `Scegli il gusto ${manca + 1}` : 'Aggiungi all\'ordine'}</button>
     </div></div></div>`;
 }
+
+// ---------- dividi il conto ----------
+// Ogni pizza (o piatto) è una persona; le bibite si dividono tra tutti; dolci ed extra si assegnano.
+// È solo un calcolo sul telefono: l'ordine e il pagamento restano unici.
+let DC = null;
+const divisioneProdotto = id => CM(PR(id)?.categoria_id)?.divisione || 'piatto';
+function contoDaCarrello() {
+  const e = stimaRes && !stimaRes.err ? stimaRes : null, unita = [];
+  cart.forEach((r, i) => { for (let n = 0; n < r.qta; n++) unita.push({ k: `c${i}-${n}`, nome: nomeRiga(r), prezzo: prezzo(r), div: r.tipo === 'prodotto' ? divisioneProdotto(r.prodotto) : 'piatto' }); });
+  return { chiave: 'carrello', numero: null, unita, sconti: e ? e.sconti || [] : [], consegna: e && e.consegna ? +e.consegna.applicato || 0 : 0, totale: e ? +e.totale : null };
+}
+function contoDaOrdine(c, id) {
+  const unita = [];
+  (c.righe || []).forEach((r, i) => { for (let n = 0; n < r.quantita; n++) unita.push({ k: `o${i}-${n}`, nome: r.nome, prezzo: +r.prezzo, div: r.divisione }); });
+  return { chiave: id, numero: c.numero, unita, sconti: c.sconti || [], consegna: +c.costo_consegna || 0, totale: +c.totale };
+}
+function apriConto(base) {
+  let S = null; try { S = JSON.parse(localStorage.getItem('pz_conto_' + base.chiave)); } catch (e) { }
+  DC = { ...base, S: S && S.nomi ? S : { nomi: {}, unito: {}, assegna: {} } };
+  renderConto();
+}
+const salvaConto = () => { try { localStorage.setItem('pz_conto_' + DC.chiave, JSON.stringify(DC.S)); } catch (e) { } };
+function calcolaConto() {
+  const { unita, S } = DC, piatti = unita.filter(u => u.div === 'piatto'), K = new Set(piatti.map(u => u.k));
+  const radice = k => { let x = k, n = 0; while (S.unito[x] && K.has(S.unito[x]) && n++ < 50) x = S.unito[x]; return x; };
+  const persone = piatti.filter(u => radice(u.k) === u.k);
+  // nomi di partenza: il nome del piatto, numerato se ce ne sono uguali
+  const conta = {}, visti = {};
+  persone.forEach(u => { if (!S.nomi[u.k]) conta[u.nome] = (conta[u.nome] || 0) + 1; });
+  const nome = u => S.nomi[u.k] || (conta[u.nome] > 1 ? `${u.nome} ${visti[u.k] ??= (visti['#' + u.nome] = (visti['#' + u.nome] || 0) + 1)}` : u.nome);
+  const P = persone.map(u => ({ k: u.k, nome: nome(u), voci: [], q: 0 })), byK = Object.fromEntries(P.map(x => [x.k, x]));
+  let comune = 0; const tutti = [], daAss = [];
+  for (const u of unita) {
+    if (u.div === 'piatto') { const p = byK[radice(u.k)]; p.voci.push({ ...u, unito: radice(u.k) !== u.k }); p.q += u.prezzo; }
+    else if (u.div === 'assegna' && byK[S.assegna[u.k]]) { const p = byK[S.assegna[u.k]]; p.voci.push({ ...u, assegnato: true }); p.q += u.prezzo; }
+    else { comune += u.prezzo; (u.div === 'tutti' ? tutti : daAss).push(u); }
+  }
+  const N = P.length || 1, lordo = unita.reduce((a, u) => a + u.prezzo, 0);
+  const sconto = (DC.sconti || []).reduce((a, x) => a + (+x.importo || 0), 0);
+  const target = Math.round(((DC.totale ?? (lordo - sconto + DC.consegna))) * 100);
+  P.forEach(p => { p.condiviso = comune / N; p.lordo = p.q + p.condiviso; p.esatto = p.lordo - (lordo ? sconto * p.lordo / lordo : 0) + DC.consegna / N; });
+  // le quote tornano sempre al totale dell'ordine (premi e crediti compresi)
+  const somma = P.reduce((a, p) => a + p.esatto, 0);
+  if (somma > 0) P.forEach(p => { p.esatto = p.esatto * (target / 100) / somma; });
+  // centesimi: arrotondo per difetto e do i centesimi che restano a chi ha i resti più grandi
+  P.forEach(p => { p.cent = Math.floor(p.esatto * 100 + 1e-6); });
+  let resto = target - P.reduce((a, p) => a + p.cent, 0);
+  [...P].sort((a, b) => (b.esatto * 100 - b.cent) - (a.esatto * 100 - a.cent)).forEach(p => { if (resto > 0) { p.cent++; resto--; } else if (resto < 0 && p.cent > 0) { p.cent--; resto++; } });
+  return { P, tutti, daAss, comune, N, sconto, target };
+}
+function testoConto(c) {
+  return `Conto ${P.nome}${DC.numero ? ' · ordine #' + DC.numero : ''}\n` + c.P.map(p => `${p.nome}: ${eur(p.cent / 100)}`).join('\n') + `\nTotale: ${eur(c.target / 100)}`;
+}
+function renderConto() {
+  let m = $('#conto-m'); if (!m) { m = document.createElement('div'); m.id = 'conto-m'; document.body.appendChild(m); }
+  if (!DC) { m.innerHTML = ''; return; }
+  const c = calcolaConto(), S = DC.S;
+  if (!c.P.length) {
+    m.innerHTML = `<div class="overlay" data-act="contoFuori"><div class="sheet conto" role="dialog" aria-label="Dividi il conto"><div class="sheet-h"><div class="tit"><span class="label">Dividi il conto</span><h2>Serve almeno una pizza o un piatto</h2>
+      <span class="muted">Il conto si divide per persona: ogni pizza o piatto è una persona. Aggiungi almeno una pizza o un piatto di tavola calda.</span></div><button class="close" data-act="contoChiudi" aria-label="Chiudi">×</button></div></div></div>`; return;
+  }
+  const opzioniUnisci = p => `<select data-dc-unisci="${p.k}" aria-label="Unisci ${esc(p.nome)} a un'altra persona"><option value="">È una persona a sé</option>${c.P.filter(x => x.k !== p.k).map(x => `<option value="${x.k}">È la stessa persona di ${esc(x.nome)}</option>`).join('')}</select>`;
+  const persone = c.P.map(p => `<div class="dc-p">
+      <div class="dc-top"><input data-dc-nome="${p.k}" value="${esc(p.nome)}" maxlength="30" aria-label="Nome"><span class="dc-q mono">${eur(p.cent / 100)}</span></div>
+      <ul>${p.voci.map(v => `<li><span>${esc(v.nome)}${v.unito ? ` <button class="link" data-act="contoSepara" data-k="${v.k}">separa</button>` : ''}${v.assegnato ? ` <button class="link" data-act="contoAssegna" data-k="${v.k}" data-p="">togli</button>` : ''}</span><span class="mono">${eur(v.prezzo)}</span></li>`).join('')}
+        ${p.condiviso ? `<li class="muted"><span>Parte di quello diviso tra tutti</span><span class="mono">${eur(p.condiviso)}</span></li>` : ''}</ul>
+      ${c.P.length > 1 ? opzioniUnisci(p) : ''}
+    </div>`).join('');
+  const daAss = c.daAss.map(u => `<div class="dc-a"><div class="dc-top"><b>${esc(u.nome)}</b><span class="mono">${eur(u.prezzo)}</span></div>
+      <div class="chips">${c.P.map(p => `<button class="chip" data-act="contoAssegna" data-k="${u.k}" data-p="${p.k}">${esc(p.nome)}</button>`).join('')}</div></div>`).join('');
+  const tutti = c.tutti.length ? (() => { const tot = c.tutti.reduce((a, u) => a + u.prezzo, 0); const nomi = {}; c.tutti.forEach(u => { nomi[u.nome] = (nomi[u.nome] || 0) + 1; });
+    return `<div class="dc-tutti"><span class="label">Diviso tra tutti</span><span>${Object.entries(nomi).map(([n, q]) => `${q}× ${esc(n)}`).join(', ')}: <b class="mono">${eur(tot)}</b>, cioè <b class="mono">${eur(tot / c.N)}</b> a testa</span></div>`; })() : '';
+  const wa = 'https://wa.me/?text=' + encodeURIComponent(testoConto(c));
+  m.innerHTML = `<div class="overlay" data-act="contoFuori"><div class="sheet conto" role="dialog" aria-label="Dividi il conto">
+    <div class="sheet-h"><div class="tit"><span class="label">Dividi il conto${DC.numero ? ' · ordine #' + DC.numero : ''}</span><h2>${c.P.length} ${c.P.length === 1 ? 'persona' : 'persone'} · ${eur(c.target / 100)}</h2>
+      <span class="muted">Ogni pizza o piatto è una persona: tocca il nome per scrivere chi è. Se qualcuno ha preso due piatti, uniscili.</span></div>
+      <button class="close" data-act="contoChiudi" aria-label="Chiudi">×</button></div>
+    <div class="sheet-b">
+      ${daAss ? `<div class="grp"><span class="label">Da assegnare · tocca a chi va${c.daAss.length ? ` (per ora ${c.daAss.length === 1 ? 'è divisa' : 'sono divise'} tra tutti)` : ''}</span>${daAss}</div>` : ''}
+      ${tutti}
+      <div class="dc-list">${persone}</div>
+      ${c.sconto || DC.consegna ? `<p class="muted" style="font-size:13px;margin:0">${c.sconto ? `Gli sconti (${eur(c.sconto)}) sono divisi in proporzione a quanto ha preso ciascuno. ` : ''}${DC.consegna ? `La consegna (${eur(DC.consegna)}) è divisa in parti uguali.` : ''}</p>` : ''}
+      ${DC.totale == null ? '<p class="muted" style="font-size:13px;margin:0">Il totale definitivo, con eventuali sconti, si aggiorna appena l\'app ha calcolato l\'ordine.</p>' : ''}
+    </div>
+    <div class="sheet-f"><a class="ghost" href="${wa}" target="_blank" rel="noopener">Invia su WhatsApp</a><button class="primary" data-act="contoChiudi">Fatto</button></div>
+  </div></div>`;
+}
+document.addEventListener('change', e => {
+  const t = e.target; if (!DC) return;
+  if (t.dataset.dcNome) { const v = t.value.trim(); if (v) DC.S.nomi[t.dataset.dcNome] = v; else delete DC.S.nomi[t.dataset.dcNome]; salvaConto(); renderConto(); }
+  if (t.dataset.dcUnisci !== undefined && t.value) {
+    const da = t.dataset.dcUnisci, a = t.value;
+    // chi era unito a "da" passa ad "a"; le voci assegnate a "da" passano ad "a"
+    for (const k of Object.keys(DC.S.unito)) if (DC.S.unito[k] === da) DC.S.unito[k] = a;
+    for (const k of Object.keys(DC.S.assegna)) if (DC.S.assegna[k] === da) DC.S.assegna[k] = a;
+    DC.S.unito[da] = a; salvaConto(); renderConto();
+  }
+});
 
 let totemTimer = null;
 // Porta il cliente sulla pagina di pagamento sicura di Stripe
@@ -775,6 +876,14 @@ const ACT = {
     if (TOTEM) { clearTimeout(totemTimer); totemTimer = setTimeout(() => { done = null; render(); }, 20000); }
   },
   nuovo: () => { done = null; clearTimeout(totemTimer); render(); },
+  conto: async d => {
+    if (d.id) { const { data, error } = await sb.rpc('conto_ordine', { p_ordine: d.id }); if (error || !data) { toast('Non riesco a leggere l\'ordine', true); return; } apriConto(contoDaOrdine(data, d.id)); }
+    else apriConto(contoDaCarrello());
+  },
+  contoChiudi: () => { DC = null; renderConto(); },
+  contoFuori: (d, el, e) => { if (e.target === el) { DC = null; renderConto(); } },
+  contoSepara: d => { delete DC.S.unito[d.k]; salvaConto(); renderConto(); },
+  contoAssegna: d => { if (d.p) DC.S.assegna[d.k] = d.p; else delete DC.S.assegna[d.k]; salvaConto(); renderConto(); },
   modo: d => { modo = d.v; errore = ''; stimaRes = null; render(); aggiornaStima(); },
   avvisami: async () => {
     try { const r = await Notification.requestPermission(); avvisi = r === 'granted'; } catch (e) { avvisi = false; }
@@ -804,7 +913,7 @@ document.addEventListener('change', e => {
   if (t.dataset.chk === 'salva') { $('#fid-info').innerHTML = vFid(); }
   aggiornaStima();
 });
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && B) { B = null; renderModal(); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && DC) { DC = null; renderConto(); return; } if (e.key === 'Escape' && B) { B = null; renderModal(); } });
 // ogni 30 secondi aggiorna la stima (la coda cambia) e lo stato dell'ultimo ordine
 setInterval(() => { if (!P) return; aggiornaStima(); }, 30000);
 // il turno si controlla più spesso
