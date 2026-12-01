@@ -379,3 +379,20 @@ td .ic-sel{width:64px;padding:5px 4px;font-size:16px}
 .dividi{align-self:flex-start}
 .step button:disabled{opacity:.35;cursor:not-allowed}
 .gusto-t{display:block;color:var(--ink)!important}
+
+/* Altre categorie del menu */
+.prod-list{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:var(--r);background:var(--surface);overflow:hidden;margin-bottom:8px}
+.prod{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:12px;align-items:center;padding:12px 14px;border-top:1px solid var(--line)}
+.prod:first-child{border-top:0}
+.prod-t{display:flex;flex-direction:column;gap:2px;min-width:0}
+.prod-t .muted{font-size:13px}
+.prod .price{font-family:var(--f-mono);font-size:14px}
+.prod-add{white-space:nowrap}
+.prod.finito{opacity:.55}
+.qta-mini{display:flex;gap:4px;justify-content:flex-end}
+.qta-mini button{width:28px;height:26px;border-radius:7px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer;font:inherit;line-height:1}
+.cat-list{display:flex;flex-direction:column;gap:14px;margin-bottom:12px}
+.cat-menu{display:flex;flex-direction:column;gap:10px}
+.cat-h{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}
+.cat-h .check{padding-bottom:10px}
+.cat-h .del{margin-bottom:8px}

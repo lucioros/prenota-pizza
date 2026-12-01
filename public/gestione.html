@@ -269,11 +269,14 @@ async function caricaImpostazioni() {
   D = { formati: f.data, impasti: i.data, ingredienti: g.data, pizze: z.data, pi: pi.data || [], stripe: ps.data || null, codici_sconto: cs.data || [], forni: forni, addetti: addetti, tavoli: tavoli };
   const so = await sb.from('sostituzioni').select('*').eq('pizzeria_id', P.id);
   D.sostituzioni = so.data || [];
+  const [cm, pr] = await Promise.all([sb.from('categorie_menu').select('*').eq('pizzeria_id', P.id).order('ordine').order('creato_il'),
+    sb.from('prodotti').select('*').eq('pizzeria_id', P.id).order('ordine').order('creato_il')]);
+  D.categorie_menu = cm.data || []; D.prodotti = pr.data || [];
 }
 const ingrDi = id => D.pi.filter(x => x.pizza_id === id).map(x => x.ingrediente_id);
 const nomeIngr = id => D.ingredienti.find(g => g.id === id)?.nome || '';
 
-const SCHEDE_IMP = [['generale', 'Pizzeria'], ['forno', 'Forni e formati'], ['persone', 'Pizzaioli e accessi'], ['sala', 'Sala e tavoli'], ['listino', 'Listino'], ['ingredienti', 'Ingredienti e impasti'],
+const SCHEDE_IMP = [['generale', 'Pizzeria'], ['forno', 'Forni e formati'], ['persone', 'Pizzaioli e accessi'], ['sala', 'Sala e tavoli'], ['listino', 'Listino'], ['menu', 'Altro menu'], ['ingredienti', 'Ingredienti e impasti'],
   ['consegna', 'Consegna a domicilio'], ['pagamenti', 'Pagamenti'], ['offerte', 'Fedeltà e offerte'], ['whatsapp', 'Messaggi WhatsApp']];
 let impTab = lsGet('pz_imp_tab') || 'generale';
 function vImp() {
@@ -358,6 +361,7 @@ function vImp() {
       <button class="ghost add" data-act="add" data-t="impasti">+ Aggiungi impasto</button></section>`,
     pagamenti: vPagamenti,
     consegna: vConsegna,
+    menu: vAltroMenu,
     offerte: () => vFedelta('offerte'),
     whatsapp: () => vFedelta('messaggi'),
   };
@@ -393,6 +397,34 @@ function vPagamenti() {
           ${opt('no', 'Solo al ritiro')}${opt('facoltativo', 'Il cliente sceglie: online o al ritiro')}${opt('obbligatorio', 'Sempre online, prima del ritiro')}</select>
         ${!attivo ? '<span class="muted" style="font-size:13px">Le opzioni online si sbloccano quando il conto Stripe è attivo.</span>' : ''}</div>
     </div></section>`;
+}
+
+/* ---------- altro menu: tavola calda, bevande, dolci… ---------- */
+function vAltroMenu() {
+  const cell = (t, row, f, type = 'text', extra = '') => type === 'checkbox'
+    ? `<td class="c"><input type="checkbox" id="${t}-${row.id}-${f}" data-t="${t}" data-id="${row.id}" data-f="${f}" ${row[f] ? 'checked' : ''} aria-label="${f}"></td>`
+    : `<td><input type="${type}" id="${t}-${row.id}-${f}" data-t="${t}" data-id="${row.id}" data-f="${f}" value="${esc(row[f] ?? '')}" ${type === 'number' ? 'step="any" inputmode="decimal"' : ''} ${extra} aria-label="${f}"></td>`;
+  const del = (t, row, label) => `<button class="del ${conferma === row.id ? 'sure' : ''}" data-act="del" data-t="${t}" data-id="${row.id}" aria-label="Elimina">${conferma === row.id ? label : '×'}</button>`;
+  const cats = D.categorie_menu.map(c => {
+    const ps = D.prodotti.filter(p => p.categoria_id === c.id);
+    return `<div class="panel cat-menu">
+      <div class="cat-h">
+        <div class="field" style="width:70px"><label class="label" for="categorie_menu-${c.id}-icona">Icona</label><input id="categorie_menu-${c.id}-icona" data-t="categorie_menu" data-id="${c.id}" data-f="icona" data-null value="${esc(c.icona || '')}" maxlength="4" placeholder="🥟" style="text-align:center"></div>
+        <div class="field" style="flex:1;min-width:160px"><label class="label" for="categorie_menu-${c.id}-nome">Categoria</label><input id="categorie_menu-${c.id}-nome" data-t="categorie_menu" data-id="${c.id}" data-f="nome" value="${esc(c.nome)}" maxlength="40"></div>
+        <label class="check"><input type="checkbox" id="categorie_menu-${c.id}-attiva" data-t="categorie_menu" data-id="${c.id}" data-f="attiva" ${c.attiva ? 'checked' : ''}> Nel menu</label>
+        ${del('categorie_menu', c, 'Eliminare la categoria e i suoi prodotti?')}
+      </div>
+      ${ps.length ? `<div class="tbl-wrap"><table><thead><tr><th>Nome</th><th>Descrizione (facoltativa)</th><th>Prezzo €</th><th>Disponibile</th><th></th></tr></thead><tbody>
+        ${ps.map(p => `<tr>${cell('prodotti', p, 'nome', 'text', 'maxlength="60"')}${cell('prodotti', p, 'descrizione', 'text', 'maxlength="200" placeholder="Facoltativa"')}${cell('prodotti', p, 'prezzo', 'number', 'min="0"')}${cell('prodotti', p, 'disponibile', 'checkbox')}<td class="c">${del('prodotti', p, 'Elimina?')}</td></tr>`).join('')}
+      </tbody></table></div>` : '<p class="muted" style="margin:0">Nessun prodotto in questa categoria.</p>'}
+      <button class="ghost small" data-act="add" data-t="prodotti" data-c="${c.id}">+ Aggiungi prodotto</button>
+    </div>`;
+  }).join('');
+  return `<section class="set-sec"><h2 class="sec-h">Altro menu</h2>
+    <p class="muted">Oltre alle pizze puoi vendere quello che vuoi: tavola calda, fritti, bevande, dolci. Crea una categoria, poi aggiungi i prodotti con il loro prezzo. Nell'app compaiono sotto il listino delle pizze, nello stesso ordine. Togli la spunta "Disponibile" quando un prodotto finisce.</p>
+    <p class="muted" style="font-size:13px">Questi prodotti non occupano il forno e non danno timbri della tessera: si preparano insieme alle pizze dell'ordine.</p>
+    <div class="cat-list">${cats || '<div class="empty">Nessuna categoria. Aggiungi la prima, per esempio Tavola calda o Bevande.</div>'}</div>
+    <button class="ghost add" data-act="add" data-t="categorie_menu">+ Aggiungi categoria</button></section>`;
 }
 
 /* ---------- consegna a domicilio ---------- */
@@ -665,6 +697,8 @@ async function salva(t, id, patch) {
 }
 const NUOVI = {
   formati: () => ({ nome: 'Nuovo formato', preparazione: 2, minuti: 6, posti: 1, supplemento: 0, moltiplicatore_aggiunte: 1, gusti_min: 1, gusti_max: 1, ordine: D.formati.length + 1 }),
+  categorie_menu: () => ({ nome: 'Nuova categoria', ordine: D.categorie_menu.length + 1 }),
+  prodotti: d => ({ categoria_id: d.c, nome: 'Nuovo prodotto', prezzo: 1, ordine: D.prodotti.filter(p => p.categoria_id === d.c).length + 1 }),
   impasti: () => ({ nome: 'Nuovo impasto', sovrapprezzo: 0, ordine: D.impasti.length + 1 }),
   ingredienti: () => ({ nome: 'Nuovo ingrediente', categoria: 'Extra', prezzo: 1, ordine: D.ingredienti.length + 1 }),
   pizze: () => ({ nome: 'Nuova pizza', prezzo: 7, ordine: D.pizze.length + 1 }),
@@ -818,7 +852,7 @@ const ACT = {
     await caricaOrdini(); render(); toast(data ? `${data} ordini spostati di 5 minuti` : 'Nessun ordine da spostare');
   },
   add: async d => {
-    const { data, error } = await sb.from(d.t).insert({ pizzeria_id: P.id, ...NUOVI[d.t]() }).select().single();
+    const { data, error } = await sb.from(d.t).insert({ pizzeria_id: P.id, ...NUOVI[d.t](d) }).select().single();
     if (error) return toast(msgErr(error), true);
     D[d.t].push(data); render();
     const el = document.getElementById(`${d.t}-${data.id}-${d.t === 'codici_sconto' ? 'codice' : 'nome'}`); el?.focus(); el?.select();
@@ -834,6 +868,7 @@ const ACT = {
     if (d.t === 'tavoli') tavoli = D.tavoli;
     if (d.t === 'forni') forni = D.forni;
     if (d.t === 'ingredienti') D.pi = D.pi.filter(x => x.ingrediente_id !== d.id);
+    if (d.t === 'categorie_menu') D.prodotti = D.prodotti.filter(x => x.categoria_id !== d.id);
     render(); toast('Eliminato');
   },
   pizIngr: async (d, el) => {
@@ -926,7 +961,7 @@ document.addEventListener('change', async e => {
   if (t.dataset.f === 'codice') t.value = t.value.toUpperCase().replace(/[^A-Z0-9_-]/g, '');
   let val = t.type === 'checkbox' ? t.checked : t.type === 'number' ? parseFloat(String(t.value).replace(',', '.')) : t.value;
   if (t.type === 'number' && !isFinite(val)) { toast('Scrivi un numero', true); return; }
-  if (t.type !== 'checkbox' && t.type !== 'number' && !String(val).trim()) { toast('Il campo non può restare vuoto', true); return; }
+  if (t.type !== 'checkbox' && t.type !== 'number' && !String(val).trim() && t.dataset.f !== 'descrizione') { toast('Il campo non può restare vuoto', true); return; }
   if (['posti', 'capacita_forno', 'margine_minuti', 'pizzaioli', 'giorni_prenotazione', 'gusti_min', 'gusti_max'].includes(t.dataset.f)) val = Math.round(val);
   const ok = await salva(t.dataset.t, t.dataset.id, { [t.dataset.f]: val });
   if (!ok) return;

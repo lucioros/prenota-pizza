@@ -31,7 +31,7 @@ const CHIAVE_ULTIMO = 'pz_ultimo_' + SLUG + (TAV_COD ? '_tavolo' : '');
 // ?segui=ID: il cliente del totem segue il suo ordine dal telefono
 const SEGUI = params.get('segui');
 if (SEGUI && /^[0-9a-f-]{36}$/i.test(SEGUI)) lsSet(CHIAVE_ULTIMO, { id: SEGUI });
-let P = null, formati = [], impasti = [], ingr = [], pizze = [];
+let P = null, formati = [], impasti = [], ingr = [], pizze = [], categorie = [], prodotti = [];
 let cart = [], B = null, done = null, cliente = { nome: '', tel: '', quando: '' }, errore = '', inviando = false;
 let pagScelta = 'online', ritorno = null;
 // fedeltà: scheda del cliente trovata dal telefono e scelte fatte nel carrello
@@ -65,9 +65,12 @@ const F = id => formati.find(f => f.id === id) || formati[0];
 const IM = id => impasti.find(i => i.id === id);
 const G = id => ingr.find(g => g.id === id);
 const PZ = id => pizze.find(p => p.id === id);
+const PR = id => prodotti.find(p => p.id === id);
+const CM = id => categorie.find(c => c.id === id);
 
 // Prezzo mostrato al cliente: lo stesso calcolo lo rifà il database quando conferma
 function prezzo(r) {
+  if (r.tipo === 'prodotto') return r2(+PR(r.prodotto)?.prezzo || 0);
   const f = F(r.formato);
   if (r.tipo === 'multi') return prezzoMulti(r, f);
   let p = r.tipo === 'pers' ? +P.prezzo_base_pers : (+PZ(r.pizza)?.prezzo || 0);
@@ -98,7 +101,7 @@ function prezzoMulti(r, f) {
   return r2(Math.max(0, p));
 }
 const frazione = n => n === 2 ? '½' : '1/' + n;
-const nomeRiga = r => r.tipo === 'multi' ? (r.gusti.length === 2 ? `Metà ${PZ(r.gusti[0].pizza)?.nome || '…'} e metà ${PZ(r.gusti[1].pizza)?.nome || '…'}` : `${r.gusti.length} gusti: ${r.gusti.map(g => PZ(g.pizza)?.nome || '…').join(', ')}`)
+const nomeRiga = r => r.tipo === 'prodotto' ? (PR(r.prodotto)?.nome || 'Prodotto') : r.tipo === 'multi' ? (r.gusti.length === 2 ? `Metà ${PZ(r.gusti[0].pizza)?.nome || '…'} e metà ${PZ(r.gusti[1].pizza)?.nome || '…'}` : `${r.gusti.length} gusti: ${r.gusti.map(g => PZ(g.pizza)?.nome || '…').join(', ')}`)
   : r.tipo === 'pers' ? 'Pizza personalizzata' : (PZ(r.pizza)?.nome || 'Pizza');
 // ingredienti di un gusto: quelli della pizza, meno i tolti, più le aggiunte
 const ingrGusto = g => [...(PZ(g.pizza)?.ingr || []).filter(id => !g.tolti.includes(id)), ...g.aggiunte].map(G).filter(Boolean);
@@ -106,8 +109,8 @@ const variantiGusto = g => [g.aggiunte.length ? '+ ' + g.aggiunte.map(id => G(id
 const disegno = (r, opz) => r.tipo === 'multi' ? pizzaSVG([], { ...opz, spicchi: r.gusti.map(ingrGusto) }) : pizzaSVG(ingrRiga(r), opz);
 const totale = rows => r2(rows.reduce((a, r) => a + prezzo(r) * r.qta, 0));
 // ingredienti effettivi di una riga: quelli della pizza, meno i tolti, più le aggiunte
-const ingrRiga = r => r.tipo === 'multi' ? r.gusti.flatMap(ingrGusto) : [...(r.tipo === 'listino' ? (PZ(r.pizza)?.ingr || []).filter(id => !r.tolti.includes(id)) : []), ...r.aggiunte].map(G).filter(Boolean);
-const perRpc = rows => rows.map(r => r.tipo === 'multi'
+const ingrRiga = r => r.tipo === 'prodotto' ? [] : r.tipo === 'multi' ? r.gusti.flatMap(ingrGusto) : [...(r.tipo === 'listino' ? (PZ(r.pizza)?.ingr || []).filter(id => !r.tolti.includes(id)) : []), ...r.aggiunte].map(G).filter(Boolean);
+const perRpc = rows => rows.map(r => r.tipo === 'prodotto' ? { tipo: 'prodotto', prodotto_id: r.prodotto, qta: r.qta } : r.tipo === 'multi'
   ? { tipo: 'multi', formato_id: r.formato, impasto_id: r.impasto, qta: r.qta, gusti: r.gusti.map(g => ({ pizza_id: g.pizza, aggiunte: g.aggiunte, tolti: g.tolti })) }
   : { tipo: r.tipo, pizza_id: r.pizza, formato_id: r.formato, impasto_id: r.impasto, qta: r.qta, aggiunte: r.aggiunte, tolti: r.tolti });
 const formatiMulti = () => formati.filter(f => +f.gusti_max >= 2);
@@ -121,17 +124,21 @@ async function carica() {
     if (!t.data) { $('#brand').textContent = P.nome; $('#main').innerHTML = '<div class="empty" style="margin-top:24px">Questo tavolo non è attivo per gli ordini dal telefono. Chiedi pure al personale.</div>'; return; }
     TAVOLO = t.data.nome;
   }
-  const [f, i, g, z] = await Promise.all([
+  const [f, i, g, z, cm, pr] = await Promise.all([
     sb.from('formati').select('*').eq('pizzeria_id', P.id).eq('attivo', true).order('ordine'),
     sb.from('impasti').select('*').eq('pizzeria_id', P.id).order('ordine'),
     sb.from('ingredienti').select('*').eq('pizzeria_id', P.id).order('ordine'),
-    sb.from('pizze').select('*, pizza_ingredienti(ingrediente_id)').eq('pizzeria_id', P.id).eq('attiva', true).order('ordine')]);
-  const err = [f, i, g, z].find(x => x.error);
+    sb.from('pizze').select('*, pizza_ingredienti(ingrediente_id)').eq('pizzeria_id', P.id).eq('attiva', true).order('ordine'),
+    sb.from('categorie_menu').select('*').eq('pizzeria_id', P.id).eq('attiva', true).order('ordine').order('nome'),
+    sb.from('prodotti').select('*').eq('pizzeria_id', P.id).order('ordine').order('nome')]);
+  const err = [f, i, g, z, cm, pr].find(x => x.error);
   if (err) { toast(msgErr(err.error), true); return; }
   formati = f.data; impasti = i.data; ingr = g.data;
   pizze = z.data.map(p => ({ ...p, ingr: p.pizza_ingredienti.map(x => x.ingrediente_id) }));
+  categorie = cm.data; prodotti = pr.data.filter(x => categorie.some(c => c.id === x.categoria_id));
   // tieni nel carrello solo ciò che esiste ancora
-  cart = cart.filter(r => formati.some(f => f.id === r.formato) && (r.tipo === 'pers' || PZ(r.pizza)));
+  cart = cart.filter(r => r.tipo === 'prodotto' ? PR(r.prodotto)?.disponibile
+    : formati.some(f => f.id === r.formato) && (r.tipo === 'pers' || (r.tipo === 'multi' ? r.gusti.every(g => PZ(g.pizza)) : PZ(r.pizza))));
   render(); aggiornaStima(); controllaUltimo();
   if (!carica.fatto) { carica.fatto = true; gestisciRitorno(); }
 }
@@ -148,6 +155,20 @@ function render() {
   renderModal();
 }
 
+// Le altre categorie del menu create dalla pizzeria: tavola calda, bevande, dolci…
+function vAltroMenu() {
+  return categorie.map(c => {
+    const ps = prodotti.filter(p => p.categoria_id === c.id);
+    if (!ps.length) return '';
+    return `<h2 class="sec-h">${c.icona ? `<span aria-hidden="true">${esc(c.icona)}</span> ` : ''}${esc(c.nome)}</h2>
+      <div class="prod-list">${ps.map(p => {
+        const n = cart.filter(r => r.tipo === 'prodotto' && r.prodotto === p.id).reduce((a, r) => a + r.qta, 0);
+        return `<div class="prod ${p.disponibile ? '' : 'finito'}"><div class="prod-t"><b>${esc(p.nome)}</b>${p.descrizione ? `<span class="muted">${esc(p.descrizione)}</span>` : ''}</div>
+          <span class="price">${eur(p.prezzo)}</span>
+          ${p.disponibile ? `<button class="ghost prod-add" data-act="prodAdd" data-p="${p.id}" aria-label="Aggiungi ${esc(p.nome)}">${n ? `<span class="mono">${n}</span> +` : '+ Aggiungi'}</button>` : '<span class="badge">Finito</span>'}</div>`;
+      }).join('')}</div>`;
+  }).join('');
+}
 function vOrdina() {
   const fam = formati.find(f => f.posti > 1);
   const lista = pizze.map(p => {
@@ -180,6 +201,7 @@ function vOrdina() {
       </button>` : ''}
       <h2 class="sec-h">Il listino</h2>
       <div class="cards">${lista || '<div class="empty">Il listino è vuoto.</div>'}</div>
+      ${vAltroMenu()}
     </section>
     <aside class="cart"><div id="track">${vUltimo()}</div>${vCarrello()}</aside>
   </div>`;
@@ -268,6 +290,12 @@ function opzioniOra() {
 }
 function vCarrello() {
   const righe = cart.map((r, i) => {
+    if (r.tipo === 'prodotto') {
+      const pr = PR(r.prodotto), c = pr && CM(pr.categoria_id);
+      return `<li class="line"><span class="t">${r.qta}× ${esc(nomeRiga(r))}</span><span class="p">${eur(prezzo(r) * r.qta)}</span>
+        <span class="d">${esc(c ? c.nome : '')}</span><button class="x" data-act="togli" data-i="${i}">Togli</button>
+        <span class="qta-mini"><button data-act="qtaProd" data-i="${i}" data-d="-1" aria-label="Uno in meno">−</button><button data-act="qtaProd" data-i="${i}" data-d="1" aria-label="Uno in più">+</button></span></li>`;
+    }
     const f = F(r.formato), im = IM(r.impasto);
     const det = r.tipo === 'multi' ? [f.nome, im && +im.sovrapprezzo ? 'impasto ' + im.nome.toLowerCase() : '',
       ...r.gusti.map(g => variantiGusto(g) ? `${PZ(g.pizza)?.nome} ${variantiGusto(g)}` : '')].filter(Boolean).join(' · ') : [f.nome, im && +im.sovrapprezzo ? 'impasto ' + im.nome.toLowerCase() : '',
@@ -694,6 +722,11 @@ const ACT = {
     if (d.tipo === 'multi') { nuovaMulti(null); return; }
     B = { tipo: d.tipo, pizza: d.p || null, formato: formati[0].id, impasto: imp ? imp.id : null, aggiunte: [], tolti: [], qta: 1 }; renderModal(); },
   dividi: () => nuovaMulti(B),
+  prodAdd: d => { const r = cart.find(x => x.tipo === 'prodotto' && x.prodotto === d.p);
+    if (r) r.qta = Math.min(20, r.qta + 1); else cart.push({ tipo: 'prodotto', prodotto: d.p, qta: 1, aggiunte: [], tolti: [] });
+    stimaRes = null; render(); aggiornaStima(); toast(`Aggiunto: ${PR(d.p)?.nome}`); },
+  qtaProd: d => { const r = cart[+d.i]; if (!r) return; r.qta += +d.d; if (r.qta < 1) cart.splice(+d.i, 1); else r.qta = Math.min(20, r.qta);
+    stimaRes = null; render(); aggiornaStima(); },
   gusto: d => { B.att = +d.i; renderModal(); },
   gustoPizza: d => { const g = B.gusti[B.att]; if (g.pizza !== d.p) { g.pizza = d.p; g.aggiunte = []; g.tolti = []; } renderModal(); },
   nGusti: d => { const f = F(B.formato), n = Math.max(2, Math.min(+f.gusti_max, B.gusti.length + +d.d));
