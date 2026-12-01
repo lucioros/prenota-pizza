@@ -411,9 +411,6 @@ function vAltroMenu() {
       <div class="cat-h">
         <div class="field" style="width:70px"><label class="label" for="categorie_menu-${c.id}-icona">Icona</label><input id="categorie_menu-${c.id}-icona" data-t="categorie_menu" data-id="${c.id}" data-f="icona" data-null value="${esc(c.icona || '')}" maxlength="4" placeholder="🥟" style="text-align:center"></div>
         <div class="field" style="flex:1;min-width:160px"><label class="label" for="categorie_menu-${c.id}-nome">Categoria</label><input id="categorie_menu-${c.id}-nome" data-t="categorie_menu" data-id="${c.id}" data-f="nome" value="${esc(c.nome)}" maxlength="40"></div>
-        <div class="field" style="min-width:210px"><label class="label" for="categorie_menu-${c.id}-divisione">Nel conto diviso</label>
-          <select id="categorie_menu-${c.id}-divisione" data-t="categorie_menu" data-id="${c.id}" data-f="divisione">
-            ${[['piatto', 'È un piatto: una persona'], ['tutti', 'Si divide tra tutti'], ['assegna', 'Si assegna a qualcuno']].map(([v, l]) => `<option value="${v}" ${c.divisione === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
         <label class="check"><input type="checkbox" id="categorie_menu-${c.id}-attiva" data-t="categorie_menu" data-id="${c.id}" data-f="attiva" ${c.attiva ? 'checked' : ''}> Nel menu</label>
         ${del('categorie_menu', c, 'Eliminare la categoria e i suoi prodotti?')}
       </div>
@@ -426,7 +423,6 @@ function vAltroMenu() {
   return `<section class="set-sec"><h2 class="sec-h">Altro menu</h2>
     <p class="muted">Oltre alle pizze puoi vendere quello che vuoi: tavola calda, fritti, bevande, dolci. Crea una categoria, poi aggiungi i prodotti con il loro prezzo. Nell'app compaiono sotto il listino delle pizze, nello stesso ordine. Togli la spunta "Disponibile" quando un prodotto finisce.</p>
     <p class="muted" style="font-size:13px">Questi prodotti non occupano il forno e non danno timbri della tessera: si preparano insieme alle pizze dell'ordine.</p>
-    <p class="muted" style="font-size:13px">"Nel conto diviso" serve quando i clienti dividono il conto: un piatto (es. tavola calda) conta come una persona, come una pizza; ciò che si divide tra tutti (es. bevande) va in parti uguali; ciò che si assegna (es. dolci) lo attribuiscono loro a chi l'ha preso.</p>
     <div class="cat-list">${cats || '<div class="empty">Nessuna categoria. Aggiungi la prima, per esempio Tavola calda o Bevande.</div>'}</div>
     <button class="ghost add" data-act="add" data-t="categorie_menu">+ Aggiungi categoria</button></section>`;
 }

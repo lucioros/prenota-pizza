@@ -572,7 +572,15 @@ function vDoneFid() {
   }
   return (parti.length ? `<span class="muted">${parti.join(' · ')}</span>` : '') + invito;
 }
-function renderModal() {
+// Ridisegnare una finestra aperta non deve farla saltare in cima né rifare l'animazione di apertura
+function ridisegna(m, fn) {
+  const prev = m.querySelector('.sheet'), st = prev ? prev.scrollTop : 0, nome = prev && prev.getAttribute('aria-label');
+  fn();
+  const nu = m.querySelector('.sheet');
+  if (prev && nu && nu.getAttribute('aria-label') === nome) { nu.classList.add('fermo'); nu.scrollTop = st; }
+}
+function renderModal() { ridisegna($('#modal'), disegnaModal); }
+function disegnaModal() {
   const m = $('#modal');
   if (ritorno) {
     m.innerHTML = `<div class="overlay"><div class="done" role="dialog" aria-label="Pagamento">
@@ -678,101 +686,132 @@ function vMulti() {
 }
 
 // ---------- dividi il conto ----------
-// Ogni pizza (o piatto) è una persona; le bibite si dividono tra tutti; dolci ed extra si assegnano.
-// È solo un calcolo sul telefono: l'ordine e il pagamento restano unici.
+// Decide tutto il cliente: in parti uguali per N persone, oppure per nome assegnando a ognuno quello che ha preso.
+// Quello che non è assegnato si divide in parti uguali. È solo un calcolo: l'ordine e il pagamento restano unici.
 let DC = null;
-const divisioneProdotto = id => CM(PR(id)?.categoria_id)?.divisione || 'piatto';
 function contoDaCarrello() {
   const e = stimaRes && !stimaRes.err ? stimaRes : null, unita = [];
-  cart.forEach((r, i) => { for (let n = 0; n < r.qta; n++) unita.push({ k: `c${i}-${n}`, nome: nomeRiga(r), prezzo: prezzo(r), div: r.tipo === 'prodotto' ? divisioneProdotto(r.prodotto) : 'piatto' }); });
+  cart.forEach((r, i) => { for (let n = 0; n < r.qta; n++) unita.push({ k: `c${i}-${n}`, nome: nomeRiga(r), prezzo: prezzo(r), pizza: r.tipo !== 'prodotto' }); });
   return { chiave: 'carrello', numero: null, unita, sconti: e ? e.sconti || [] : [], consegna: e && e.consegna ? +e.consegna.applicato || 0 : 0, totale: e ? +e.totale : null };
 }
 function contoDaOrdine(c, id) {
   const unita = [];
-  (c.righe || []).forEach((r, i) => { for (let n = 0; n < r.quantita; n++) unita.push({ k: `o${i}-${n}`, nome: r.nome, prezzo: +r.prezzo, div: r.divisione }); });
+  (c.righe || []).forEach((r, i) => { for (let n = 0; n < r.quantita; n++) unita.push({ k: `o${i}-${n}`, nome: r.nome, prezzo: +r.prezzo, pizza: r.tipo !== 'prodotto' }); });
   return { chiave: id, numero: c.numero, unita, sconti: c.sconti || [], consegna: +c.costo_consegna || 0, totale: +c.totale };
 }
 function apriConto(base) {
-  let S = null; try { S = JSON.parse(localStorage.getItem('pz_conto_' + base.chiave)); } catch (e) { }
-  DC = { ...base, S: S && S.nomi ? S : { nomi: {}, unito: {}, assegna: {} } };
-  renderConto();
+  let S = null; try { S = JSON.parse(localStorage.getItem('pz_conto2_' + base.chiave)); } catch (e) { }
+  if (!S || !S.modo) S = { modo: 'uguali', n: Math.max(2, Math.min(30, base.unita.filter(u => u.pizza).length)), persone: [{ id: 'p1', nome: '' }, { id: 'p2', nome: '' }], assegna: {} };
+  DC = { ...base, S }; renderConto();
 }
-const salvaConto = () => { try { localStorage.setItem('pz_conto_' + DC.chiave, JSON.stringify(DC.S)); } catch (e) { } };
+const salvaConto = () => { try { localStorage.setItem('pz_conto2_' + DC.chiave, JSON.stringify(DC.S)); } catch (e) { } };
+const nomePersona = (p, i) => p.nome.trim() || `Persona ${i + 1}`;
+// divide dei centesimi in modo che la somma torni esatta: i centesimi che avanzano vanno a chi ha i resti più grandi
+function centesimi(esatti, target) {
+  const somma = esatti.reduce((a, x) => a + x, 0), scala = somma > 0 ? target / somma : 0;
+  const v = esatti.map(x => x * scala), c = v.map(x => Math.floor(x + 1e-6));
+  let resto = target - c.reduce((a, x) => a + x, 0);
+  v.map((x, i) => [x - c[i], i]).sort((a, b) => b[0] - a[0]).forEach(([, i]) => { if (resto > 0) { c[i]++; resto--; } });
+  return c;
+}
 function calcolaConto() {
-  const { unita, S } = DC, piatti = unita.filter(u => u.div === 'piatto'), K = new Set(piatti.map(u => u.k));
-  const radice = k => { let x = k, n = 0; while (S.unito[x] && K.has(S.unito[x]) && n++ < 50) x = S.unito[x]; return x; };
-  const persone = piatti.filter(u => radice(u.k) === u.k);
-  // nomi di partenza: il nome del piatto, numerato se ce ne sono uguali
-  const conta = {}, visti = {};
-  persone.forEach(u => { if (!S.nomi[u.k]) conta[u.nome] = (conta[u.nome] || 0) + 1; });
-  const nome = u => S.nomi[u.k] || (conta[u.nome] > 1 ? `${u.nome} ${visti[u.k] ??= (visti['#' + u.nome] = (visti['#' + u.nome] || 0) + 1)}` : u.nome);
-  const P = persone.map(u => ({ k: u.k, nome: nome(u), voci: [], q: 0 })), byK = Object.fromEntries(P.map(x => [x.k, x]));
-  let comune = 0; const tutti = [], daAss = [];
-  for (const u of unita) {
-    if (u.div === 'piatto') { const p = byK[radice(u.k)]; p.voci.push({ ...u, unito: radice(u.k) !== u.k }); p.q += u.prezzo; }
-    else if (u.div === 'assegna' && byK[S.assegna[u.k]]) { const p = byK[S.assegna[u.k]]; p.voci.push({ ...u, assegnato: true }); p.q += u.prezzo; }
-    else { comune += u.prezzo; (u.div === 'tutti' ? tutti : daAss).push(u); }
-  }
-  const N = P.length || 1, lordo = unita.reduce((a, u) => a + u.prezzo, 0);
+  const { unita, S } = DC, lordo = unita.reduce((a, u) => a + u.prezzo, 0);
   const sconto = (DC.sconti || []).reduce((a, x) => a + (+x.importo || 0), 0);
-  const target = Math.round(((DC.totale ?? (lordo - sconto + DC.consegna))) * 100);
-  P.forEach(p => { p.condiviso = comune / N; p.lordo = p.q + p.condiviso; p.esatto = p.lordo - (lordo ? sconto * p.lordo / lordo : 0) + DC.consegna / N; });
-  // le quote tornano sempre al totale dell'ordine (premi e crediti compresi)
-  const somma = P.reduce((a, p) => a + p.esatto, 0);
-  if (somma > 0) P.forEach(p => { p.esatto = p.esatto * (target / 100) / somma; });
-  // centesimi: arrotondo per difetto e do i centesimi che restano a chi ha i resti più grandi
-  P.forEach(p => { p.cent = Math.floor(p.esatto * 100 + 1e-6); });
-  let resto = target - P.reduce((a, p) => a + p.cent, 0);
-  [...P].sort((a, b) => (b.esatto * 100 - b.cent) - (a.esatto * 100 - a.cent)).forEach(p => { if (resto > 0) { p.cent++; resto--; } else if (resto < 0 && p.cent > 0) { p.cent--; resto++; } });
-  return { P, tutti, daAss, comune, N, sconto, target };
+  const target = Math.round((DC.totale ?? (lordo - sconto + DC.consegna)) * 100);
+  if (S.modo === 'uguali') {
+    const n = Math.max(1, S.n), quote = centesimi(Array(n).fill(1), target);
+    return { modo: 'uguali', n, quote, target, sconto };
+  }
+  const P = S.persone.map((p, i) => ({ id: p.id, nome: nomePersona(p, i), voci: [], q: 0 })), byId = Object.fromEntries(P.map(x => [x.id, x]));
+  const liberi = [];
+  for (const u of unita) { const p = byId[S.assegna[u.k]]; if (p) { p.voci.push(u); p.q += u.prezzo; } else liberi.push(u); }
+  const comune = liberi.reduce((a, u) => a + u.prezzo, 0), N = P.length || 1;
+  P.forEach(p => { p.comune = comune / N; const l = p.q + p.comune; p.esatto = l - (lordo ? sconto * l / lordo : 0) + DC.consegna / N; });
+  const c = centesimi(P.map(p => Math.max(0, p.esatto)), target); P.forEach((p, i) => { p.cent = c[i]; });
+  return { modo: 'persone', P, liberi, comune, N, target, sconto };
 }
 function testoConto(c) {
-  return `Conto ${P.nome}${DC.numero ? ' · ordine #' + DC.numero : ''}\n` + c.P.map(p => `${p.nome}: ${eur(p.cent / 100)}`).join('\n') + `\nTotale: ${eur(c.target / 100)}`;
+  const testa = `Conto ${P.nome}${DC.numero ? ' · ordine #' + DC.numero : ''}\n`;
+  if (c.modo === 'uguali') { const a = c.quote[0], b = c.quote[c.n - 1];
+    return testa + `${c.n} persone: ${a === b ? eur(a / 100) + ' a testa' : `${eur(b / 100)} a testa (${c.quote.filter(x => x === a).length} ${c.quote.filter(x => x === a).length === 1 ? 'paga' : 'pagano'} ${eur(a / 100)})`}\nTotale: ${eur(c.target / 100)}`; }
+  return testa + c.P.map(p => `${p.nome}: ${eur(p.cent / 100)}`).join('\n') + `\nTotale: ${eur(c.target / 100)}`;
 }
 function renderConto() {
   let m = $('#conto-m'); if (!m) { m = document.createElement('div'); m.id = 'conto-m'; document.body.appendChild(m); }
+  ridisegna(m, () => disegnaConto(m));
+}
+function disegnaConto(m) {
   if (!DC) { m.innerHTML = ''; return; }
   const c = calcolaConto(), S = DC.S;
-  if (!c.P.length) {
-    m.innerHTML = `<div class="overlay" data-act="contoFuori"><div class="sheet conto" role="dialog" aria-label="Dividi il conto"><div class="sheet-h"><div class="tit"><span class="label">Dividi il conto</span><h2>Serve almeno una pizza o un piatto</h2>
-      <span class="muted">Il conto si divide per persona: ogni pizza o piatto è una persona. Aggiungi almeno una pizza o un piatto di tavola calda.</span></div><button class="close" data-act="contoChiudi" aria-label="Chiudi">×</button></div></div></div>`; return;
+  const modi = `<div class="seg"><button class="opt" data-act="contoModo" data-v="uguali" aria-pressed="${S.modo === 'uguali'}">In parti uguali<small>dici in quanti siete</small></button>
+    <button class="opt" data-act="contoModo" data-v="persone" aria-pressed="${S.modo === 'persone'}">Ognuno il suo<small>assegna a ogni nome</small></button></div>`;
+  let corpo;
+  if (c.modo === 'uguali') {
+    const a = c.quote[0], b = c.quote[c.n - 1], piu = c.quote.filter(x => x === a).length;
+    corpo = `<div class="grp"><span class="label">In quanti siete?</span><div class="step"><button data-act="contoN" data-d="-1" aria-label="Una persona in meno" ${c.n <= 1 ? 'disabled' : ''}>−</button><span>${c.n}</span><button data-act="contoN" data-d="1" aria-label="Una persona in più" ${c.n >= 30 ? 'disabled' : ''}>+</button></div></div>
+      <div class="dc-uguali"><span class="label">A testa</span><span class="dc-big mono">${eur(b / 100)}</span>
+        ${a !== b ? `<span class="muted">${piu} ${piu === 1 ? 'persona paga' : 'persone pagano'} ${eur(a / 100)}, per far tornare il totale al centesimo.</span>` : ''}</div>`;
+  } else {
+    const tok = u => `<button class="tok ${DC.sel === u.k ? 'sel' : ''}" data-tok="${u.k}" data-act="contoSel" data-k="${u.k}" aria-pressed="${DC.sel === u.k}"><span>${esc(u.nome)}</span><span class="mono">${eur(u.prezzo)}</span></button>`;
+    const box = (id, testa, dentro, piede = '') => `<div class="dc-box ${DC.sel ? 'pronto' : ''}" data-drop="${id}" data-act="contoDrop" data-p="${id}">${testa}<div class="toks">${dentro || '<span class="muted dc-vuoto">Trascina qui</span>'}</div>${piede}</div>`;
+    corpo = `<p class="muted" style="margin:0;font-size:13px">Trascina col dito ogni pizza, bibita o dolce sotto il nome di chi l'ha presa, oppure toccala e poi tocca il nome. Quello che resta qui sopra si divide in parti uguali.</p>
+      ${box('', `<div class="dc-top"><span class="label">Da dividere tra tutti</span><span class="mono">${eur(c.comune)}${c.liberi.length ? ` · ${eur(c.comune / c.N)} a testa` : ''}</span></div>`, c.liberi.map(tok).join(''))}
+      <div class="dc-list">${c.P.map((p, i) => box(p.id, `<div class="dc-top"><input data-dc-nome="${p.id}" value="${esc(S.persone[i].nome)}" placeholder="Persona ${i + 1}" maxlength="30" aria-label="Nome della persona ${i + 1}"><span class="dc-q mono">${eur(p.cent / 100)}</span>${S.persone.length > 1 ? `<button class="del" data-act="contoDelP" data-p="${p.id}" aria-label="Togli ${esc(p.nome)}">×</button>` : ''}</div>`,
+        p.voci.map(tok).join(''), p.comune ? `<span class="muted" style="font-size:12px">+ ${eur(p.comune)} di quello diviso tra tutti</span>` : '')).join('')}</div>
+      <button class="ghost small" data-act="contoAddP" style="align-self:flex-start">+ Aggiungi persona</button>`;
   }
-  const opzioniUnisci = p => `<select data-dc-unisci="${p.k}" aria-label="Unisci ${esc(p.nome)} a un'altra persona"><option value="">È una persona a sé</option>${c.P.filter(x => x.k !== p.k).map(x => `<option value="${x.k}">È la stessa persona di ${esc(x.nome)}</option>`).join('')}</select>`;
-  const persone = c.P.map(p => `<div class="dc-p">
-      <div class="dc-top"><input data-dc-nome="${p.k}" value="${esc(p.nome)}" maxlength="30" aria-label="Nome"><span class="dc-q mono">${eur(p.cent / 100)}</span></div>
-      <ul>${p.voci.map(v => `<li><span>${esc(v.nome)}${v.unito ? ` <button class="link" data-act="contoSepara" data-k="${v.k}">separa</button>` : ''}${v.assegnato ? ` <button class="link" data-act="contoAssegna" data-k="${v.k}" data-p="">togli</button>` : ''}</span><span class="mono">${eur(v.prezzo)}</span></li>`).join('')}
-        ${p.condiviso ? `<li class="muted"><span>Parte di quello diviso tra tutti</span><span class="mono">${eur(p.condiviso)}</span></li>` : ''}</ul>
-      ${c.P.length > 1 ? opzioniUnisci(p) : ''}
-    </div>`).join('');
-  const daAss = c.daAss.map(u => `<div class="dc-a"><div class="dc-top"><b>${esc(u.nome)}</b><span class="mono">${eur(u.prezzo)}</span></div>
-      <div class="chips">${c.P.map(p => `<button class="chip" data-act="contoAssegna" data-k="${u.k}" data-p="${p.k}">${esc(p.nome)}</button>`).join('')}</div></div>`).join('');
-  const tutti = c.tutti.length ? (() => { const tot = c.tutti.reduce((a, u) => a + u.prezzo, 0); const nomi = {}; c.tutti.forEach(u => { nomi[u.nome] = (nomi[u.nome] || 0) + 1; });
-    return `<div class="dc-tutti"><span class="label">Diviso tra tutti</span><span>${Object.entries(nomi).map(([n, q]) => `${q}× ${esc(n)}`).join(', ')}: <b class="mono">${eur(tot)}</b>, cioè <b class="mono">${eur(tot / c.N)}</b> a testa</span></div>`; })() : '';
   const wa = 'https://wa.me/?text=' + encodeURIComponent(testoConto(c));
   m.innerHTML = `<div class="overlay" data-act="contoFuori"><div class="sheet conto" role="dialog" aria-label="Dividi il conto">
-    <div class="sheet-h"><div class="tit"><span class="label">Dividi il conto${DC.numero ? ' · ordine #' + DC.numero : ''}</span><h2>${c.P.length} ${c.P.length === 1 ? 'persona' : 'persone'} · ${eur(c.target / 100)}</h2>
-      <span class="muted">Ogni pizza o piatto è una persona: tocca il nome per scrivere chi è. Se qualcuno ha preso due piatti, uniscili.</span></div>
+    <div class="sheet-h"><div class="tit"><span class="label">Dividi il conto${DC.numero ? ' · ordine #' + DC.numero : ''}</span><h2>Totale ${eur(c.target / 100)}</h2>
+      <span class="muted">${DC.totale == null ? 'Il totale si aggiorna appena l\'app ha calcolato l\'ordine.' : 'Un calcolo per voi: si paga comunque un conto unico.'}</span></div>
       <button class="close" data-act="contoChiudi" aria-label="Chiudi">×</button></div>
-    <div class="sheet-b">
-      ${daAss ? `<div class="grp"><span class="label">Da assegnare · tocca a chi va${c.daAss.length ? ` (per ora ${c.daAss.length === 1 ? 'è divisa' : 'sono divise'} tra tutti)` : ''}</span>${daAss}</div>` : ''}
-      ${tutti}
-      <div class="dc-list">${persone}</div>
-      ${c.sconto || DC.consegna ? `<p class="muted" style="font-size:13px;margin:0">${c.sconto ? `Gli sconti (${eur(c.sconto)}) sono divisi in proporzione a quanto ha preso ciascuno. ` : ''}${DC.consegna ? `La consegna (${eur(DC.consegna)}) è divisa in parti uguali.` : ''}</p>` : ''}
-      ${DC.totale == null ? '<p class="muted" style="font-size:13px;margin:0">Il totale definitivo, con eventuali sconti, si aggiorna appena l\'app ha calcolato l\'ordine.</p>' : ''}
+    <div class="sheet-b">${modi}${corpo}
+      ${c.modo === 'persone' && (c.sconto || DC.consegna) ? `<p class="muted" style="font-size:13px;margin:0">${c.sconto ? `Gli sconti (${eur(c.sconto)}) sono divisi in proporzione a quanto ha preso ciascuno. ` : ''}${DC.consegna ? `La consegna (${eur(DC.consegna)}) è divisa in parti uguali.` : ''}</p>` : ''}
     </div>
     <div class="sheet-f"><a class="ghost" href="${wa}" target="_blank" rel="noopener">Invia su WhatsApp</a><button class="primary" data-act="contoChiudi">Fatto</button></div>
   </div></div>`;
 }
-document.addEventListener('change', e => {
-  const t = e.target; if (!DC) return;
-  if (t.dataset.dcNome) { const v = t.value.trim(); if (v) DC.S.nomi[t.dataset.dcNome] = v; else delete DC.S.nomi[t.dataset.dcNome]; salvaConto(); renderConto(); }
-  if (t.dataset.dcUnisci !== undefined && t.value) {
-    const da = t.dataset.dcUnisci, a = t.value;
-    // chi era unito a "da" passa ad "a"; le voci assegnate a "da" passano ad "a"
-    for (const k of Object.keys(DC.S.unito)) if (DC.S.unito[k] === da) DC.S.unito[k] = a;
-    for (const k of Object.keys(DC.S.assegna)) if (DC.S.assegna[k] === da) DC.S.assegna[k] = a;
-    DC.S.unito[da] = a; salvaConto(); renderConto();
+function spostaVoce(k, persona) {
+  if (persona) DC.S.assegna[k] = persona; else delete DC.S.assegna[k];
+  DC.sel = null; salvaConto(); renderConto();
+}
+// Trascinamento col dito (o col mouse): il tassello segue il dito e si posa sul nome
+let trascina = null, appenaTrascinato = false;
+document.addEventListener('pointerdown', e => {
+  const t = DC && e.target.closest('#conto-m .tok'); if (!t || e.button > 0) return;
+  trascina = { k: t.dataset.tok, el: t, x: e.clientX, y: e.clientY, attivo: false };
+});
+document.addEventListener('pointermove', e => {
+  if (!trascina) return;
+  if (!trascina.attivo) {
+    if (Math.hypot(e.clientX - trascina.x, e.clientY - trascina.y) < 8) return;
+    trascina.attivo = true;
+    const r = trascina.el.getBoundingClientRect(), g = trascina.el.cloneNode(true);
+    g.className = 'tok fantasma'; g.style.width = r.width + 'px'; trascina.dx = e.clientX - r.left; trascina.dy = e.clientY - r.top;
+    document.body.appendChild(g); trascina.g = g; trascina.el.classList.add('via');
   }
+  e.preventDefault();
+  trascina.g.style.left = (e.clientX - trascina.dx) + 'px'; trascina.g.style.top = (e.clientY - trascina.dy) + 'px';
+  const sotto = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-drop]');
+  document.querySelectorAll('.dc-box.sopra').forEach(x => x !== sotto && x.classList.remove('sopra'));
+  sotto?.classList.add('sopra'); trascina.sotto = sotto;
+  // vicino ai bordi la finestra scorre da sola
+  const sh = document.querySelector('#conto-m .sheet'); if (sh) { const r = sh.getBoundingClientRect();
+    if (e.clientY < r.top + 70) sh.scrollTop -= 14; else if (e.clientY > r.bottom - 70) sh.scrollTop += 14; }
+}, { passive: false });
+function chiudiTrascina(ok) {
+  if (!trascina) return;
+  const t = trascina; trascina = null;
+  if (!t.attivo) return;
+  t.g.remove(); t.el.classList.remove('via'); document.querySelectorAll('.dc-box.sopra').forEach(x => x.classList.remove('sopra'));
+  appenaTrascinato = true; setTimeout(() => { appenaTrascinato = false; }, 60);   // il clic che segue il rilascio non conta
+  if (ok && t.sotto) spostaVoce(t.k, t.sotto.dataset.drop);
+}
+document.addEventListener('pointerup', () => chiudiTrascina(true));
+document.addEventListener('pointercancel', () => chiudiTrascina(false));
+document.addEventListener('change', e => {
+  const t = e.target; if (!DC || !t.dataset.dcNome) return;
+  const p = DC.S.persone.find(x => x.id === t.dataset.dcNome); if (p) { p.nome = t.value.trim(); salvaConto(); renderConto(); }
 });
 
 let totemTimer = null;
@@ -883,8 +922,12 @@ const ACT = {
   },
   contoChiudi: () => { DC = null; renderConto(); },
   contoFuori: (d, el, e) => { if (e.target === el) { DC = null; renderConto(); } },
-  contoSepara: d => { delete DC.S.unito[d.k]; salvaConto(); renderConto(); },
-  contoAssegna: d => { if (d.p) DC.S.assegna[d.k] = d.p; else delete DC.S.assegna[d.k]; salvaConto(); renderConto(); },
+  contoModo: d => { DC.S.modo = d.v; salvaConto(); renderConto(); },
+  contoN: d => { DC.S.n = Math.max(1, Math.min(30, DC.S.n + +d.d)); salvaConto(); renderConto(); },
+  contoAddP: () => { const id = 'p' + Date.now().toString(36); DC.S.persone.push({ id, nome: '' }); salvaConto(); renderConto(); document.querySelector(`[data-dc-nome="${id}"]`)?.focus(); },
+  contoDelP: d => { DC.S.persone = DC.S.persone.filter(x => x.id !== d.p); for (const k of Object.keys(DC.S.assegna)) if (DC.S.assegna[k] === d.p) delete DC.S.assegna[k]; salvaConto(); renderConto(); },
+  contoSel: d => { if (appenaTrascinato) return; DC.sel = DC.sel === d.k ? null : d.k; renderConto(); },
+  contoDrop: (d, el, e) => { if (e.target.closest('input, .del, .tok') || !DC.sel) return; spostaVoce(DC.sel, d.p); },
   modo: d => { modo = d.v; errore = ''; stimaRes = null; render(); aggiornaStima(); },
   avvisami: async () => {
     try { const r = await Notification.requestPermission(); avvisi = r === 'granted'; } catch (e) { avvisi = false; }
