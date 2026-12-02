@@ -492,3 +492,14 @@ button.link{border:0;background:none;padding:0;color:var(--accent);font:inherit;
 .brand-logo[hidden],.banner-logo[hidden]{display:none}
 header[hidden]{display:none}
 .senza-testa .cart{top:calc(env(safe-area-inset-top,0px) + 16px)}
+.cli-riga{cursor:pointer}
+.cli-riga:hover td,.cli-riga.aperta td{background:var(--sunk)}
+.cli-nome{border:0;background:none;padding:0;font:inherit;color:inherit;cursor:pointer;text-align:left}
+.cli-dett>td{background:var(--sunk);padding:0 12px 14px!important}
+.cli-box{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;display:grid;gap:10px;max-width:760px}
+.cli-sum{display:flex;gap:22px;flex-wrap:wrap}.cli-sum>span{display:flex;flex-direction:column;gap:2px}.cli-sum b{font-size:18px}
+.cli-h{font-size:14px;margin:6px 0 0}
+.cli-t{width:100%;border-collapse:collapse;font-size:14px}.cli-t th,.cli-t td{padding:5px 6px;border-bottom:1px solid var(--line);text-align:left}.cli-t .r{text-align:right}
+.cli-ord{border-top:1px dashed var(--line);padding-top:8px}
+.cli-ord-h{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}.cli-ord-h .mono{margin-left:auto}
+.cli-ord ul{list-style:none;margin:4px 0 0;padding:0;font-size:14px}.cli-ord li{display:flex;justify-content:space-between;gap:10px;padding:2px 0}

@@ -30,6 +30,7 @@
 let utente = null, P = null, view = 'coda', ordini = [], ritiratiOggi = 0, conferma = null, canale = null;
 let D = { formati: [], impasti: [], ingredienti: [], pizze: [], pi: [], stripe: null };
 let visti = null, stripeBusy = false, ABB = null, IS_ADMIN = false, abbBusy = false;
+let cliAperto = null, cliOrdini = {};
 let clienti = [], topPers = [], filtroCli = 'tutti', cercaCli = '';
 let authMode = 'login', authMsg = '', authBusy = false;
 let mfaChiedi = false, mfaMsg = '', mfaBusy = false, mfaOn = null, mfaEn = null;
@@ -686,6 +687,34 @@ function waLink(c, tipo) {
   const t = (P.fedelta.messaggi?.[tipo] || '').replaceAll('{nome}', c.nome.replace(' (prova)', '')).replaceAll('{pizzeria}', P.nome).replaceAll('{link}', link);
   return `https://wa.me/${c.telefono}?text=${encodeURIComponent(t)}`;
 }
+// dettaglio di un cliente: tutto quello che ha ordinato, con quantità e importi
+function descRiga(r) {
+  const v = (a, t) => [(a || []).length ? '+ ' + a.map(x => x.nome.toLowerCase()).join(', ') : '', (t || []).length ? 'senza ' + t.map(x => x.nome.toLowerCase()).join(', ') : ''].filter(Boolean).join(', ');
+  if (r.tipo === 'prodotto') return r.nome;
+  if (r.tipo === 'multi') { const n = (r.gusti || []).length; return `${r.formato_nome || 'Pizza'} ${n === 2 ? 'metà e metà' : n + ' gusti'}: ` + (r.gusti || []).map(g => g.nome + (v(g.aggiunte, g.tolti) ? ' (' + v(g.aggiunte, g.tolti) + ')' : '')).join(' / '); }
+  const nome = r.tipo === 'pers' ? 'Pizza personalizzata' + ((r.aggiunte || []).length ? ' con ' + r.aggiunte.map(x => x.nome.toLowerCase()).join(', ') : '') : r.nome + (v(r.aggiunte, r.tolti) ? ' (' + v(r.aggiunte, r.tolti) + ')' : '');
+  return nome + (r.formato_nome && r.formato_nome !== 'Normale' ? ' · ' + r.formato_nome.toLowerCase() : '');
+}
+function vCliDett(c) {
+  const ord = cliOrdini[c.id];
+  if (!ord) return '<div class="muted">Carico gli ordini…</div>';
+  if (!ord.length) return '<div class="muted">Nessun ordine completato.</div>';
+  // riepilogo: cosa ordina di più
+  const somma = {};
+  for (const o of ord) for (const r of o.righe_ordine) { const k = descRiga(r); somma[k] = somma[k] || { q: 0, e: 0 }; somma[k].q += r.quantita; somma[k].e += (+r.prezzo_unitario || 0) * r.quantita; }
+  const top = Object.entries(somma).sort((a, b) => b[1].q - a[1].q);
+  const pezzi = top.reduce((a, [, x]) => a + x.q, 0), totale = ord.reduce((a, o) => a + +o.totale, 0);
+  const quando = t => new Date(t).toLocaleString('it-IT', { day: 'numeric', month: 'short', year: '2-digit', hour: '2-digit', minute: '2-digit' });
+  return `<div class="cli-box">
+    <div class="cli-sum"><span><span class="label">Ordini</span><b class="mono">${ord.length}</b></span><span><span class="label">Prodotti</span><b class="mono">${pezzi}</b></span><span><span class="label">Totale speso</span><b class="mono">${eur(totale)}</b></span><span><span class="label">Media a ordine</span><b class="mono">${eur(totale / ord.length)}</b></span></div>
+    <h3 class="cli-h">Cosa ordina</h3>
+    <table class="cli-t"><thead><tr><th>Prodotto</th><th class="r">Quantità</th><th class="r">Importo</th></tr></thead><tbody>
+      ${top.map(([k, x]) => `<tr><td>${esc(k)}</td><td class="mono r">${x.q}</td><td class="mono r">${eur(x.e)}</td></tr>`).join('')}</tbody></table>
+    <h3 class="cli-h">Ordine per ordine</h3>
+    ${ord.map(o => `<div class="cli-ord"><div class="cli-ord-h"><b>#${o.numero}</b><span class="muted">${quando(o.creato_il)} · ${o.consegna ? 'a domicilio' : o.canale === 'tavolo' ? 'al tavolo' : o.canale === 'totem' ? 'totem' : 'asporto'}</span><b class="mono">${eur(o.totale)}</b></div>
+      <ul>${o.righe_ordine.map(r => `<li><span>${r.quantita}× ${esc(descRiga(r))}</span><span class="mono">${eur((+r.prezzo_unitario || 0) * r.quantita)}</span></li>`).join('')}</ul></div>`).join('')}
+    ${ord.length >= 100 ? '<p class="muted" style="font-size:13px">Sono mostrati gli ultimi 100 ordini.</p>' : ''}</div>`;
+}
 function vClienti() {
   const f = P.fedelta, gg = +f.cimanchi?.giorni || 30, now = Date.now();
   const assente = c => c.ultimo && now - new Date(c.ultimo) > gg * DAY;
@@ -693,14 +722,14 @@ function vClienti() {
   const q = cercaCli.toLowerCase();
   const lista = clienti.filter(filtri[filtroCli][1]).filter(c => !q || c.nome.toLowerCase().includes(q) || c.telefono.includes(q.replace(/\D/g, '') || '§'));
   const tipoMsg = filtroCli === 'cimanchi' ? 'cimanchi' : 'offerta';
-  const righe = lista.map(c => `<tr>
-    <td><b>${esc(c.nome)}</b><br><span class="mono muted" style="font-size:12px">+${esc(c.telefono)}</span></td>
+  const righe = lista.map(c => `<tr class="cli-riga ${cliAperto === c.id ? 'aperta' : ''}" data-act="cliDett" data-id="${c.id}">
+    <td><button class="cli-nome" data-act="cliDett" data-id="${c.id}" aria-expanded="${cliAperto === c.id}"><b>${esc(c.nome)}</b> <span aria-hidden="true">${cliAperto === c.id ? '▾' : '▸'}</span></button><br><span class="mono muted" style="font-size:12px">+${esc(c.telefono)}</span></td>
     <td class="mono">${c.ordini}</td><td class="mono">${eur(c.speso)}</td>
     <td>${c.ultimo ? new Date(c.ultimo).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }) : '—'}${assente(c) ? ' <span class="pill preparazione">assente</span>' : ''}</td>
     <td class="mono">${f.timbri?.attivo ? c.timbri + '/' + f.timbri.soglia : '—'}</td>
     <td>${c.consenso ? '<span class="pill pronto">Sì</span>' : '<span class="pill">No</span>'}</td>
     <td class="acts-cell">${c.telefoni_attesa ? `<button class="ghost small" data-act="abilita" data-id="${c.id}" title="Il cliente ha ordinato da un telefono nuovo">Abilita telefono</button> ` : ''}${c.consenso ? `<a class="wa" href="${esc(waLink(c, tipoMsg))}" target="_blank" rel="noopener">WhatsApp</a>` : ''}
-      <button class="del ${conferma === c.id ? 'sure' : ''}" data-act="delCli" data-id="${c.id}" aria-label="Cancella cliente">${conferma === c.id ? 'Cancella?' : '×'}</button></td></tr>`).join('');
+      <button class="del ${conferma === c.id ? 'sure' : ''}" data-act="delCli" data-id="${c.id}" aria-label="Cancella cliente">${conferma === c.id ? 'Cancella?' : '×'}</button></td></tr>${cliAperto === c.id ? `<tr class="cli-dett"><td colspan="7">${vCliDett(c)}</td></tr>` : ''}`).join('');
   const tot = clienti.length, cons = clienti.filter(c => c.consenso).length;
   const top = f.pizza_cliente?.attivo ? `<section class="set-sec"><h2 class="sec-h">Le pizze dei clienti</h2>
     <p class="muted">Le pizze personalizzate ordinate più spesso. Mettine una in listino con il nome di chi l'ha inventata.</p>
@@ -886,6 +915,17 @@ const ACT = {
     if (error) return toast(msgErr(error), true);
     const c = clienti.find(x => x.id === d.id); if (c) c.telefoni_attesa = 0;
     render(); toast(data ? 'Telefono abilitato: il cliente ora vede la sua tessera' : 'Nessun telefono in attesa');
+  },
+  cliDett: async (d, el, e) => {
+    if (el.tagName === 'TR' && e.target.closest('a, button, input, select')) return;
+    if (cliAperto === d.id) { cliAperto = null; render(); return; }
+    cliAperto = d.id; render();
+    if (!cliOrdini[d.id]) {
+      const { data, error } = await sb.from('ordini').select('id, numero, creato_il, totale, canale, consegna, righe_ordine(*)')
+        .eq('pizzeria_id', P.id).eq('cliente_ref', d.id).not('stato', 'in', '(annullato,attesa_pagamento)').order('creato_il', { ascending: false }).limit(100);
+      if (error) { toast(msgErr(error), true); cliAperto = null; render(); return; }
+      cliOrdini[d.id] = data || []; if (cliAperto === d.id) render();
+    }
   },
   delCli: async d => {
     if (conferma !== d.id) { conferma = d.id; return render(); }
