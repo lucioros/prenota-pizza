@@ -197,7 +197,7 @@ function vOrdina() {
       <div class="hero"><div>
       ${TAV_COD ? `<h1 class="page-h">Benvenuti! Ordinate dal tavolo</h1>
       <p class="muted" style="margin:0">Siete al <b>${esc(TAVOLO)}</b>. Scegliete le pizze: appena sono pronte ve le portiamo noi. Si paga alla cassa.</p>` : `
-      <h1 class="page-h">${sv.aperto ? 'Cosa vi prepariamo?' : 'Ordina ora, ritira quando apriamo'}</h1>
+      <h1 class="page-h">${sv.aperto ? 'Cosa vi prepariamo?' : consegnaAttiva() ? 'Ordina ora, ritira o te la portiamo' : 'Ordina ora e sai già quando ritirarla'}</h1>
       <p class="muted" style="margin:0">${sv.aperto ? 'Scegli dal listino o componi la tua pizza. ' + (consegnaAttiva() ? 'Ritirala in pizzeria o fattela portare a casa: ti diciamo subito l\'orario.' : 'Ti diciamo subito a che ora passare a ritirarla.') : `Apriamo alle ${ora(sv.start)}${giorno(sv.start) ? ' di ' + esc(giorno(sv.start)) : ''}. Puoi già ordinare.`}</p>`}
       </div>${pizze.length ? pizzaSVG(pizze[0].ingr.map(G), { seme: 'hero' + pizze[0].id, rossa: rossa(), titolo: pizze[0].nome }) : ''}</div>
       ${vOfferte()}
