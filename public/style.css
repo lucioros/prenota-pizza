@@ -487,3 +487,6 @@ button.link{border:0;background:none;padding:0;color:var(--accent);font:inherit;
 .adm-logo .anteprima-logo svg{width:36px;height:36px}
 .file-btn{position:relative;overflow:hidden;cursor:pointer}
 .file-btn input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.banner-logo{width:100%;background:var(--surface);border-bottom:1px solid var(--line)}
+.banner-logo img{display:block;width:100%;height:auto;max-height:45vh;object-fit:contain;margin:0 auto}
+.brand-logo[hidden],.banner-logo[hidden]{display:none}

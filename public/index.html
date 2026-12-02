@@ -15,6 +15,7 @@
     <nav class="tabs" id="tabs"></nav>
   </div>
 </header>
+<div id="banner" class="banner-logo" hidden></div>
 <main class="wrap" id="main"><div class="empty" style="margin-top:24px">Carico il listino…</div></main>
 <div id="modal"></div>
 <div id="toast" class="toast" hidden></div>
@@ -154,7 +155,7 @@ function render() {
   document.body.classList.toggle('totem', TOTEM);
   document.title = P.nome;
   $('#brand').textContent = P.nome;
-  logoPizzeria(P);
+  logoPizzeria(P, { banner: true });
   $('#modo').textContent = TAV_COD ? 'Ordina al tavolo · ' + TAVOLO : TOTEM ? 'Ordina qui' : consegnaAttiva() ? 'Asporto e consegna a domicilio' : 'Ordina da asporto';
   $('#tabs').innerHTML = TOTEM || TAV_COD ? '' : `<a class="tab" href="gestione.html?p=${encodeURIComponent(SLUG)}">Area pizzeria</a>`;
   if (P.sospesa) { $('#main').innerHTML = `<div class="sospesa panel"><span style="font-size:42px" aria-hidden="true">🍕</span><h1 class="page-h" style="font-size:26px;margin:0">Ordini online non disponibili</h1>

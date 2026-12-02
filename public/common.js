@@ -43,14 +43,23 @@ function qrSVG(testo) {
   try { const q = window.qrcode(0, 'M'); q.addData(testo); q.make(); return q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); } catch (e) { return ''; }
 }
 
-// logo nell'intestazione: quello caricato per la pizzeria, altrimenti la pizza disegnata
-function logoPizzeria(pz) {
-  const el = document.getElementById('logo'); if (!el) return;
-  const url = pz && pz.logo_url;
-  if (url && /^https:\/\//.test(url)) {
-    if (el.dataset.url === url) return;
-    el.dataset.url = url; el.classList.add('con-img');
-    el.innerHTML = `<img src="${esc(url)}" alt="" decoding="async">`;
-    el.querySelector('img').addEventListener('error', () => { el.dataset.url = ''; el.classList.remove('con-img'); el.innerHTML = pizzaSVG([{ nome: 'Basilico' }], { seme: 'logo' }); });
-  } else { el.dataset.url = ''; el.classList.remove('con-img'); el.innerHTML = pizzaSVG([{ nome: 'Basilico' }], { seme: 'logo' }); }
+// logo della pizzeria: nell'intestazione (area pizzeria) oppure su tutta la larghezza dello schermo (pagina dei clienti);
+// senza logo caricato resta la pizza disegnata
+function logoPizzeria(pz, opz = {}) {
+  const el = document.getElementById('logo'), ban = document.getElementById('banner'); if (!el) return;
+  const url = pz && pz.logo_url && /^https:\/\//.test(pz.logo_url) ? pz.logo_url : '';
+  const standard = () => { el.hidden = false; el.dataset.url = ''; el.classList.remove('con-img'); el.innerHTML = pizzaSVG([{ nome: 'Basilico' }], { seme: 'logo' }); if (ban) { ban.hidden = true; ban.innerHTML = ''; } };
+  if (!url) return standard();
+  if (opz.banner && ban) {
+    el.hidden = true;
+    if (ban.dataset.url === url && !ban.hidden) return;
+    ban.dataset.url = url; ban.hidden = false;
+    ban.innerHTML = `<img src="${esc(url)}" alt="${esc(pz.nome || 'Logo della pizzeria')}" decoding="async">`;
+    ban.querySelector('img').addEventListener('error', standard);
+    return;
+  }
+  if (el.dataset.url === url) return;
+  el.hidden = false; el.dataset.url = url; el.classList.add('con-img');
+  el.innerHTML = `<img src="${esc(url)}" alt="" decoding="async">`;
+  el.querySelector('img').addEventListener('error', standard);
 }
