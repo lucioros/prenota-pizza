@@ -75,12 +75,14 @@ const PR = id => prodotti.find(p => p.id === id);
 const CM = id => categorie.find(c => c.id === id);
 
 // Prezzo mostrato al cliente: lo stesso calcolo lo rifà il database quando conferma
+// prezzo di listino in un formato: quello scritto dalla pizzeria per quel formato (normale, famiglia, baby…)
+const prezzoF = (prezzi, base, f) => { const v = prezzi && prezzi[f?.id]; return v != null && v !== '' ? +v : (+base || 0) + (+f?.supplemento || 0); };
+const prezzoPizza = (pz, f) => prezzoF(pz?.prezzi, pz?.prezzo, f);
 function prezzo(r) {
   if (r.tipo === 'prodotto') return r2(+PR(r.prodotto)?.prezzo || 0);
   const f = F(r.formato);
   if (r.tipo === 'multi') return prezzoMulti(r, f);
-  let p = r.tipo === 'pers' ? +P.prezzo_base_pers : (+PZ(r.pizza)?.prezzo || 0);
-  p += +f.supplemento || 0;
+  let p = r.tipo === 'pers' ? prezzoF(P.prezzi_base_pers, P.prezzo_base_pers, f) : prezzoPizza(PZ(r.pizza), f);
   const im = IM(r.impasto); if (im) p += +im.sovrapprezzo || 0;
   p += r.aggiunte.reduce((a, id) => a + (+G(id)?.prezzo || 0) * (+f.moltiplicatore_aggiunte), 0);
   // togliere un ingrediente della pizza ne scala il prezzo, se la pizzeria lo ha scelto
@@ -94,9 +96,9 @@ function prezzo(r) {
 // le varianti di un gusto valgono per la sua parte di pizza. Lo stesso calcolo lo rifà il database.
 function prezzoMulti(r, f) {
   const gs = r.gusti || [], n = gs.length || 1;
-  const basi = gs.map(g => +PZ(g.pizza)?.prezzo || 0);
+  const basi = gs.map(g => prezzoPizza(PZ(g.pizza), f));
   let p = basi.length ? (P.prezzo_gusti === 'media' ? basi.reduce((a, x) => a + x, 0) / basi.length : Math.max(...basi)) : 0;
-  p += +f.supplemento || 0;
+  p += +f.supplemento_gusti || 0;   // supplemento per la pizza a più gusti, se la pizzeria lo ha impostato
   const im = IM(r.impasto); if (im) p += +im.sovrapprezzo || 0;
   let v = 0;
   for (const g of gs) {
@@ -191,7 +193,7 @@ function vOrdina() {
       <h3>${esc(p.nome)}</h3>
       <span class="ing">${p.ingr.length ? p.ingr.map(id => tag(G(id))).join('') : `<span class="muted">${esc(P.descrizione_base)}</span>`}</span>
       <span class="row">${manca ? '<span class="badge">Non disponibile oggi</span>' : `<span class="price">${eur(p.prezzo)}</span>`}
-      ${!manca && fam ? `<span class="muted mono" style="font-size:12px">${esc(fam.nome)} ${eur(+p.prezzo + +fam.supplemento)}</span>` : ''}</span>
+      ${!manca && fam ? `<span class="muted mono" style="font-size:12px">${esc(fam.nome)} ${eur(prezzoPizza(p, fam))}</span>` : ''}</span>
     </button>`;
   }).join('');
   const g0 = giorniRitiro()[0], sv = g0 ? { aperto: g0.open <= Date.now(), start: g0.open } : { aperto: false, start: Date.now() };
@@ -210,7 +212,7 @@ function vOrdina() {
       </button>
       ${formatiMulti().length ? `<button class="create" data-act="apri" data-tipo="multi">
         ${pizzaSVG([], { seme: 'gusti', rossa: rossa(), titolo: 'Pizza a più gusti', spicchi: [pizze[0]?.ingr.map(G) || [], pizze[1]?.ingr.map(G) || []] })}
-        <span><h3>Più gusti in una pizza</h3><span class="muted">${formatiMulti().map(f => `${esc(f.nome.toLowerCase())} ${+f.gusti_max === 2 ? 'metà e metà' : `fino a ${f.gusti_max} gusti`}`).join(', ')}. Per ogni gusto puoi togliere o aggiungere ingredienti.</span></span>
+        <span><h3>Più gusti in una pizza</h3><span class="muted">${formatiMulti().map(f => `${esc(f.nome.toLowerCase())} ${+f.gusti_max === 2 ? 'metà e metà' : `fino a ${f.gusti_max} gusti`}${+f.supplemento_gusti ? ` (+${eur(f.supplemento_gusti)})` : ''}`).join(', ')}. Per ogni gusto puoi togliere o aggiungere ingredienti.</span></span>
       </button>` : ''}
       <h2 class="sec-h">Il listino</h2>
       <div class="cards">${lista || '<div class="empty">Il listino è vuoto.</div>'}</div>
@@ -655,7 +657,7 @@ function disegnaModal() {
       <button class="close" data-act="chiudi" aria-label="Chiudi">×</button></div>
     <div class="sheet-b">
       <div class="grp"><span class="label">Formato</span><div class="seg">${fOpt}</div></div>
-      ${pz && formatiMulti().length ? `<button class="ghost small dividi" data-act="dividi">🍕 Dividila in più gusti</button>` : ''}
+      ${pz && formatiMulti().length ? `<button class="ghost small dividi" data-act="dividi">🍕 Dividila in più gusti${(() => { const x = formatiMulti().find(z => z.id === B.formato) || formatiMulti()[0]; return x && +x.supplemento_gusti ? ` <small>+${eur(x.supplemento_gusti)}</small>` : ''; })()}</button>` : ''}
       ${iOpt ? `<div class="grp"><span class="label">Impasto</span><div class="seg">${iOpt}</div></div>` : ''}
       ${base.length ? `<div class="grp"><span class="label">Ingredienti inclusi · tocca per toglierli${P.sconto_tolti ? ', il prezzo scende' : ''}</span><div class="chips">${inclusi}</div></div>` : ''}
       <div class="grp"><span class="label">${pz ? 'Aggiungi' : 'Scegli gli ingredienti'}</span>${gruppi}</div>
@@ -682,10 +684,10 @@ function nuovaMulti(da) {
 function vMulti() {
   const f = F(B.formato), n = B.gusti.length, g = B.gusti[B.att], pz = g.pizza ? PZ(g.pizza) : null, base = pz ? pz.ingr : [];
   const quota = (+f.moltiplicatore_aggiunte) / n;
-  const fOpt = formatiMulti().map(x => `<button class="opt" data-act="b" data-k="formato" data-v="${x.id}" aria-pressed="${B.formato === x.id}">${esc(x.nome)}<small>${+x.gusti_max === 2 ? 'metà e metà' : `fino a ${x.gusti_max} gusti`}</small></button>`).join('');
+  const fOpt = formatiMulti().map(x => `<button class="opt" data-act="b" data-k="formato" data-v="${x.id}" aria-pressed="${B.formato === x.id}">${esc(x.nome)}<small>${+x.gusti_max === 2 ? 'metà e metà' : `fino a ${x.gusti_max} gusti`}${+x.supplemento_gusti ? ' · +' + eur(x.supplemento_gusti) : ''}</small></button>`).join('');
   const iOpt = impasti.filter(i => i.disponibile).map(i => `<button class="opt" data-act="b" data-k="impasto" data-v="${i.id}" aria-pressed="${B.impasto === i.id}">${esc(i.nome)}<small>${+i.sovrapprezzo ? '+ ' + eur(i.sovrapprezzo) : 'incluso'}</small></button>`).join('');
   const tabs = B.gusti.map((x, i) => `<button class="gusto-tab" data-act="gusto" data-i="${i}" aria-pressed="${i === B.att}"><span class="mono">${frazione(n)}</span> ${x.pizza ? esc(PZ(x.pizza)?.nome || '') : 'Scegli…'}${variantiGusto(x) ? '<small>' + esc(variantiGusto(x)) + '</small>' : ''}</button>`).join('');
-  const scelta = pizze.filter(p => !p.ingr.some(id => !G(id)?.disponibile)).map(p => `<button class="chip" data-act="gustoPizza" data-p="${p.id}" aria-pressed="${g.pizza === p.id}">${esc(p.nome)}<small>${eur(p.prezzo)}</small></button>`).join('');
+  const scelta = pizze.filter(p => !p.ingr.some(id => !G(id)?.disponibile)).map(p => `<button class="chip" data-act="gustoPizza" data-p="${p.id}" aria-pressed="${g.pizza === p.id}">${esc(p.nome)}<small>${eur(prezzoPizza(p, f))}</small></button>`).join('');
   const inclusi = base.map(id => `<button class="chip ${g.tolti.includes(id) ? 'off' : ''}" data-act="tolto" data-g="${id}"><span class="ic" aria-hidden="true">${icona(G(id))}</span>${esc(G(id)?.nome)}${P.sconto_tolti ? `<small>−${eur((+G(id)?.prezzo || 0) * quota)}</small>` : ''}</button>`).join('');
   const cats = [...new Set([...CATS, ...ingr.map(x => x.categoria)])];
   const gruppi = pz ? cats.map(c => {
@@ -699,7 +701,8 @@ function vMulti() {
       <span class="muted">${P.prezzo_gusti === 'media' ? 'Il prezzo è la media dei gusti scelti.' : 'Il prezzo è quello del gusto più caro.'} Le aggiunte di un gusto si pagano per la sua parte di pizza.</span></div>
       <button class="close" data-act="chiudi" aria-label="Chiudi">×</button></div>
     <div class="sheet-b">
-      <div class="grp"><span class="label">Formato</span><div class="seg">${fOpt}</div></div>
+      <div class="grp"><span class="label">Formato</span><div class="seg">${fOpt}</div>
+        ${+f.supplemento_gusti ? `<p class="avviso-suppl">Per la ${esc(f.nome.toLowerCase())} a più gusti c'è un supplemento di <b>${eur(f.supplemento_gusti)}</b>, già compreso nel prezzo.</p>` : ''}</div>
       ${+f.gusti_max > 2 ? `<div class="grp"><span class="label">Quanti gusti</span><div class="step"><button data-act="nGusti" data-d="-1" aria-label="Meno gusti" ${n <= 2 ? 'disabled' : ''}>−</button><span>${n}</span><button data-act="nGusti" data-d="1" aria-label="Più gusti" ${n >= +f.gusti_max ? 'disabled' : ''}>+</button></div></div>` : ''}
       ${iOpt ? `<div class="grp"><span class="label">Impasto</span><div class="seg">${iOpt}</div></div>` : ''}
       <div class="grp"><span class="label">I gusti · tocca un gusto per sceglierlo e cambiarlo</span><div class="gusti-tabs">${tabs}</div></div>

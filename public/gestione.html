@@ -364,6 +364,8 @@ function vBlocchi() {
       <label class="field"><span class="label">Alle</span><input id="bl-a" type="time" step="900" value="21:00"></label>
       <button class="ghost" data-act="bloccoAdd">Blocca questa fascia</button></div></section>`;
 }
+// prezzo di una pizza in un formato: quello scritto nel listino, altrimenti il vecchio calcolo (prezzo + supplemento del formato)
+const prezzoDi = (prezzi, base, f) => { const v = prezzi && prezzi[f.id]; return v != null && v !== '' ? +v : r2((+base || 0) + (+f.supplemento || 0)); };
 function vImp() {
   const gen = (f, label, type = 'text', extra = '') => `<div class="field"><label class="label" for="p-${f}">${label}</label><input id="p-${f}" type="${type}" data-t="pizzerie" data-id="${P.id}" data-f="${f}" value="${esc(type === 'time' ? String(P[f]).slice(0, 5) : P[f])}" ${type === 'number' ? 'step="any" inputmode="decimal"' : ''} ${extra}></div>`;
   const cell = (t, row, f, type = 'text', extra = '') => type === 'checkbox'
@@ -371,13 +373,15 @@ function vImp() {
     : `<td><input type="${type}" id="${t}-${row.id}-${f}" data-t="${t}" data-id="${row.id}" data-f="${f}" value="${esc(row[f])}" ${type === 'number' ? 'step="any" inputmode="decimal"' : ''} ${extra} aria-label="${f}"></td>`;
   const del = (t, row) => `<td class="c"><button class="del ${conferma === row.id ? 'sure' : ''}" data-act="del" data-t="${t}" data-id="${row.id}" aria-label="Elimina">${conferma === row.id ? 'Elimina?' : '×'}</button></td>`;
   const cap = Math.max(0, ...forni.filter(f => f.attivo).map(f => +f.posti));
-  const formati = D.formati.map(f => `<tr>${cell('formati', f, 'nome')}${cell('formati', f, 'preparazione', 'number', 'min="0"')}${cell('formati', f, 'minuti', 'number', 'min="0.25"')}${cell('formati', f, 'posti', 'number', 'min="1"')}${cell('formati', f, 'supplemento', 'number')}${cell('formati', f, 'moltiplicatore_aggiunte', 'number')}${cell('formati', f, 'gusti_max', 'number', 'min="1" max="8" step="1"')}${cell('formati', f, 'attivo', 'checkbox')}${del('formati', f)}</tr>
+  const formati = D.formati.map(f => `<tr>${cell('formati', f, 'nome')}${cell('formati', f, 'preparazione', 'number', 'min="0"')}${cell('formati', f, 'minuti', 'number', 'min="0.25"')}${cell('formati', f, 'posti', 'number', 'min="1"')}${cell('formati', f, 'moltiplicatore_aggiunte', 'number')}${cell('formati', f, 'gusti_max', 'number', 'min="1" max="8" step="1"')}${+f.gusti_max >= 2 ? cell('formati', f, 'supplemento_gusti', 'number', 'min="0"') : '<td class="muted c">—</td>'}${cell('formati', f, 'attivo', 'checkbox')}${del('formati', f)}</tr>
     ${+f.posti > cap ? `<tr><td colspan="8" class="warn-line">Questo formato occupa più posti di quanti ne abbia il forno più grande tra quelli attivi.</td></tr>` : ''}`).join('');
   const impasti = D.impasti.map(m => `<tr>${cell('impasti', m, 'nome')}${cell('impasti', m, 'sovrapprezzo', 'number')}${cell('impasti', m, 'disponibile', 'checkbox')}${del('impasti', m)}</tr>`).join('');
   const cats = [...new Set([...CATS, ...D.ingredienti.map(g => g.categoria)])];
   const ingr = D.ingredienti.map(g => `<tr><td><select class="ic-sel" data-null data-t="ingredienti" data-id="${g.id}" data-f="icona" aria-label="icona di ${esc(g.nome)}">
       <option value="" ${g.icona ? '' : 'selected'}>${aspetto({ ...g, icona: null }).e} auto</option>${ICONE_SCELTA.map(e => `<option ${g.icona === e ? 'selected' : ''}>${e}</option>`).join('')}</select></td>${cell('ingredienti', g, 'nome')}<td><select id="ingredienti-${g.id}-categoria" data-t="ingredienti" data-id="${g.id}" data-f="categoria" aria-label="categoria">${cats.map(c => `<option ${c === g.categoria ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></td>${cell('ingredienti', g, 'prezzo', 'number')}${cell('ingredienti', g, 'disponibile', 'checkbox')}${del('ingredienti', g)}</tr>`).join('');
-  const pizze = D.pizze.map(p => { const ii = ingrDi(p.id); return `<tr><td style="width:56px"><span class="pz-mini">${pizzaSVG(ii.map(id => D.ingredienti.find(g => g.id === id)), { seme: p.id, rossa: /pomodoro/i.test(P.descrizione_base || ''), titolo: p.nome })}</span></td>${cell('pizze', p, 'nome')}${cell('pizze', p, 'prezzo', 'number')}
+  const fListino = D.formati.filter(f => f.attivo).length ? D.formati.filter(f => f.attivo) : D.formati;
+  const cellaPrezzo = (k, id, v, f) => `<td><input type="number" step="any" inputmode="decimal" min="0" data-prezzo="${k}" data-id="${id}" data-f="${f.id}" value="${v}" aria-label="prezzo ${esc(f.nome)}" style="min-width:76px"></td>`;
+  const pizze = D.pizze.map(p => { const ii = ingrDi(p.id); return `<tr><td style="width:56px"><span class="pz-mini">${pizzaSVG(ii.map(id => D.ingredienti.find(g => g.id === id)), { seme: p.id, rossa: /pomodoro/i.test(P.descrizione_base || ''), titolo: p.nome })}</span></td>${cell('pizze', p, 'nome')}${fListino.map(f => cellaPrezzo('pz', p.id, prezzoDi(p.prezzi, p.prezzo, f), f)).join('')}
     <td style="min-width:240px"><span class="pi-list" style="font-size:13px">${ii.map(id => esc(nomeIngr(id))).join(', ') || '<span class="muted">Solo base</span>'}</span>
       <details><summary>Modifica ingredienti</summary><div class="chips">${D.ingredienti.map(g => `<button class="chip" data-act="pizIngr" data-p="${p.id}" data-g="${g.id}" aria-pressed="${ii.includes(g.id)}"><span class="ic" aria-hidden="true">${icona(g)}</span>${esc(g.nome)}</button>`).join('')}</div></details></td>
     ${cell('pizze', p, 'attiva', 'checkbox')}${del('pizze', p)}</tr>`; }).join('');
@@ -418,17 +422,17 @@ function vImp() {
       <p class="muted">Minuti che si aggiungono a ogni orario di ritiro per stare larghi.</p>
       <div class="grid-gen">${gen('margine_minuti', 'Margine di sicurezza (min)', 'number', 'min="0"')}</div></section>
       <section class="set-sec"><h2 class="sec-h">Formati</h2>
-      <p class="muted">Preparazione: tempo medio di un pizzaiolo per stendere e condire una pizza. Cottura: quanto resta nel forno. Puoi usare i decimali, per esempio 1,5 per un minuto e mezzo. I posti dicono quanto spazio occupa nel forno: con 6 posti entrano 6 normali oppure 3 famiglia. Il supplemento si aggiunge al prezzo di listino; il moltiplicatore si applica al prezzo degli ingredienti aggiunti.</p>
-      <div class="tbl-wrap"><table><thead><tr><th>Nome</th><th>Preparazione (min)</th><th>Cottura (min)</th><th>Posti nel forno</th><th>Supplemento €</th><th>× aggiunte</th><th>Gusti, fino a</th><th>Attivo</th><th></th></tr></thead><tbody>${formati}</tbody></table></div>
-      <p class="muted" style="font-size:13px">Gusti: ogni pizza ha almeno un gusto. Qui scegli fino a quanti gusti il cliente può metterne in una pizza di quel formato: con 1 resta intera, con 2 è metà e metà, con 4 il cliente sceglie da 1 a 4 gusti.</p>
+      <p class="muted">Preparazione: tempo medio di un pizzaiolo per stendere e condire una pizza. Cottura: quanto resta nel forno. Puoi usare i decimali, per esempio 1,5 per un minuto e mezzo. I posti dicono quanto spazio occupa nel forno: con 6 posti entrano 6 normali oppure 3 famiglia. Il moltiplicatore si applica al prezzo degli ingredienti aggiunti: con 2 un ingrediente sulla famiglia costa il doppio. I prezzi delle pizze per ogni formato si scrivono nel Listino.</p>
+      <div class="tbl-wrap"><table><thead><tr><th>Nome</th><th>Preparazione (min)</th><th>Cottura (min)</th><th>Posti nel forno</th><th>× aggiunte</th><th>Gusti, fino a</th><th>Suppl. più gusti €</th><th>Attivo</th><th></th></tr></thead><tbody>${formati}</tbody></table></div>
+      <p class="muted" style="font-size:13px">Gusti: ogni pizza ha almeno un gusto. Qui scegli fino a quanti gusti il cliente può metterne in una pizza di quel formato: con 1 resta intera, con 2 è metà e metà, con 4 il cliente sceglie da 1 a 4 gusti. Il supplemento più gusti si aggiunge al prezzo quando il cliente sceglie 2 o più gusti, e il cliente lo vede prima di ordinare.</p>
       <button class="ghost add" data-act="add" data-t="formati">+ Aggiungi formato</button></section>`,
     listino: () => `<section class="set-sec"><h2 class="sec-h">Pizze del listino</h2>
-      <p class="muted">Prezzo della pizza in formato normale. Per gli altri formati si aggiunge il supplemento del formato.</p>
-      <div class="tbl-wrap"><table><thead><tr><th></th><th>Pizza</th><th>Prezzo €</th><th>Ingredienti oltre la base</th><th>In listino</th><th></th></tr></thead><tbody>${pizze}</tbody></table></div>
+      <p class="muted">Il prezzo di ogni pizza in ciascun formato. Il cliente vede il prezzo del formato che sceglie.</p>
+      <div class="tbl-wrap"><table><thead><tr><th></th><th>Pizza</th>${fListino.map(f => `<th>${esc(f.nome)} €</th>`).join('')}<th>Ingredienti oltre la base</th><th>In listino</th><th></th></tr></thead><tbody>${pizze}</tbody></table></div>
       <button class="ghost add" data-act="add" data-t="pizze">+ Aggiungi pizza</button></section>
       <section class="set-sec"><h2 class="sec-h">Pizza personalizzata</h2>
       <p class="muted">Il cliente parte da questa base e aggiunge gli ingredienti che vuole.</p>
-      <div class="grid-gen">${gen('prezzo_base_pers', 'Prezzo base (€)', 'number')}${gen('descrizione_base', 'Base sempre inclusa')}</div></section>
+      <div class="grid-gen">${fListino.map(f => `<div class="field"><label class="label" for="pers-${f.id}">Prezzo base ${esc(f.nome.toLowerCase())} (€)</label><input id="pers-${f.id}" type="number" step="any" inputmode="decimal" min="0" data-prezzo="pers" data-f="${f.id}" value="${prezzoDi(P.prezzi_base_pers, P.prezzo_base_pers, f)}"></div>`).join('')}${gen('descrizione_base', 'Base sempre inclusa')}</div></section>
       <section class="set-sec"><h2 class="sec-h">Pizze a più gusti</h2>
       <p class="muted">Quanti gusti per formato si imposta in Forni e formati. Le aggiunte di un gusto si pagano per la sua parte di pizza.</p>
       <div class="field" style="max-width:420px"><label class="label" for="p-prezzo_gusti">Prezzo della pizza a più gusti</label>
@@ -948,8 +952,10 @@ const ACT = {
   },
   inListino: async d => {
     const t = topPers[+d.i]; if (!t) return;
-    const prezzo = +P.prezzo_base_pers + t.ingredienti.reduce((a, id) => a + (+D.ingredienti.find(g => g.id === id)?.prezzo || 0), 0);
-    const { data, error } = await sb.from('pizze').insert({ pizzeria_id: P.id, nome: `La pizza di ${t.inventore}`, prezzo: r2(prezzo), ordine: D.pizze.length + 1 }).select().single();
+    const somma = t.ingredienti.reduce((a, id) => a + (+D.ingredienti.find(g => g.id === id)?.prezzo || 0), 0);
+    const prezzo = +P.prezzo_base_pers + somma, prezzi = {};
+    for (const f of D.formati) prezzi[f.id] = r2(prezzoDi(P.prezzi_base_pers, P.prezzo_base_pers, f) + somma * (+f.moltiplicatore_aggiunte || 1));
+    const { data, error } = await sb.from('pizze').insert({ pizzeria_id: P.id, nome: `La pizza di ${t.inventore}`, prezzo: r2(prezzo), prezzi, ordine: D.pizze.length + 1 }).select().single();
     if (error) return toast(msgErr(error), true);
     const ins = await sb.from('pizza_ingredienti').insert(t.ingredienti.map(id => ({ pizza_id: data.id, ingrediente_id: id })));
     if (ins.error) return toast(msgErr(ins.error), true);
@@ -1051,12 +1057,14 @@ const ACT = {
     // il prezzo della pizza sale o scende del costo dell'ingrediente (resta modificabile a mano)
     const pz = D.pizze.find(x => x.id === d.p), g = D.ingredienti.find(x => x.id === d.g);
     if (pz && g && +g.prezzo) {
-      const nuovo = r2(Math.max(0, +pz.prezzo + (has ? -1 : 1) * +g.prezzo));
-      const { error: e2 } = await sb.from('pizze').update({ prezzo: nuovo }).eq('id', pz.id);
+      // il prezzo di ogni formato sale o scende del costo dell'ingrediente per quel formato
+      const prezzi = {};
+      for (const f of D.formati) prezzi[f.id] = r2(Math.max(0, prezzoDi(pz.prezzi, pz.prezzo, f) + (has ? -1 : 1) * +g.prezzo * (+f.moltiplicatore_aggiunte || 1)));
+      const { data: nd, error: e2 } = await sb.from('pizze').update({ prezzi }).eq('id', pz.id).select('prezzi, prezzo').single();
       if (e2) return toast('Ingrediente salvato, ma il prezzo no: ' + msgErr(e2), true);
-      pz.prezzo = nuovo;
-      const inp = document.getElementById(`pizze-${pz.id}-prezzo`); if (inp) inp.value = nuovo;
-      toast(`${pz.nome}: ${has ? 'tolto' : 'aggiunto'} ${g.nome.toLowerCase()}, prezzo ${eur(nuovo)}`);
+      Object.assign(pz, nd);
+      for (const f of D.formati) { const inp = document.querySelector(`[data-prezzo="pz"][data-id="${pz.id}"][data-f="${f.id}"]`); if (inp) inp.value = prezzi[f.id]; }
+      toast(`${pz.nome}: ${has ? 'tolto' : 'aggiunto'} ${g.nome.toLowerCase()}, prezzi aggiornati`);
     }
   },
 };
@@ -1085,6 +1093,22 @@ document.addEventListener('change', async e => {
     return;
   }
   if (t.dataset.t === 'ingredienti' && t.dataset.f === 'disponibile') return cambiaDisponibile(t);
+  if (t.dataset.prezzo) {
+    const v = parseFloat(String(t.value).replace(',', '.'));
+    if (!isFinite(v) || v < 0) { toast('Scrivi un prezzo valido', true); return; }
+    const f = D.formati.find(x => x.id === t.dataset.f); if (!f) return;
+    if (t.dataset.prezzo === 'pers') {
+      const nuovo = { ...(P.prezzi_base_pers || {}), [f.id]: r2(v) };
+      const { data, error } = await sb.from('pizzerie').update({ prezzi_base_pers: nuovo }).eq('id', P.id).select('prezzi_base_pers, prezzo_base_pers').single();
+      if (error) return toast('Non salvato: ' + msgErr(error), true);
+      Object.assign(P, data); toast('Salvato'); return;
+    }
+    const pz = D.pizze.find(x => x.id === t.dataset.id); if (!pz) return;
+    const nuovo = { ...(pz.prezzi || {}), [f.id]: r2(v) };
+    const { data, error } = await sb.from('pizze').update({ prezzi: nuovo }).eq('id', pz.id).select('prezzi, prezzo').single();
+    if (error) return toast('Non salvato: ' + msgErr(error), true);
+    Object.assign(pz, data); toast(`${pz.nome}: ${f.nome.toLowerCase()} ${eur(v)}`); return;
+  }
   if (t.dataset.rf) {
     const [i, k] = t.dataset.rf.split('.'); const x = P.consegna.rider_fasce[+i]; if (!x) return;
     x[k] = k === 'n' ? Math.max(0, Math.round(+t.value || 0)) : t.value;
