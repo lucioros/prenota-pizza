@@ -113,6 +113,18 @@ const nomeRiga = r => r.tipo === 'prodotto' ? (PR(r.prodotto)?.nome || 'Prodotto
   : r.tipo === 'pers' ? 'Pizza personalizzata' : (PZ(r.pizza)?.nome || 'Pizza');
 // ingredienti di un gusto: quelli della pizza, meno i tolti, più le aggiunte
 const ingrGusto = g => [...(PZ(g.pizza)?.ingr || []).filter(id => !g.tolti.includes(id)), ...g.aggiunte].map(G).filter(Boolean);
+// come sullo scontrino: la normale non si scrive, la baby va davanti al nome, la famiglia (e altri formati grandi) in testa
+const tipoFormato = nome => { const x = String(nome || '').toLowerCase(); return !x || /normal|classic|standard/.test(x) ? 'normale' : /baby|bimb|mini|piccol|kids/.test(x) ? 'baby' : 'grande'; };
+const varRiga = (agg, tol) => [agg.length ? '+ ' + agg.map(id => G(id)?.nome).join(', ').toLowerCase() : '', tol.length ? '− ' + tol.map(id => G(id)?.nome).join(', ').toLowerCase() : ''].filter(Boolean).join('  ');
+// prezzo di ogni gusto, come lo calcola il database: parte uguale della pizza più le sue varianti; la somma fa il prezzo della pizza
+function quoteGusti(r) {
+  const f = F(r.formato), n = r.gusti.length || 1, molt = +f.moltiplicatore_aggiunte || 0, unit = prezzo(r);
+  const vari = r.gusti.map(g => g.aggiunte.reduce((a, id) => a + (+G(id)?.prezzo || 0), 0)
+    - (P.sconto_tolti ? g.tolti.filter(id => (PZ(g.pizza)?.ingr || []).includes(id)).reduce((a, id) => a + (+G(id)?.prezzo || 0), 0) : 0));
+  const fisso = unit - vari.reduce((a, x) => a + x, 0) / n * molt;
+  let resto = unit;
+  return vari.map((v, k) => { const q = k === n - 1 ? r2(resto) : r2(fisso / n + v / n * molt); resto -= q; return q; });
+}
 const variantiGusto = g => [g.aggiunte.length ? '+ ' + g.aggiunte.map(id => G(id)?.nome).join(', ').toLowerCase() : '', g.tolti.length ? 'senza ' + g.tolti.map(id => G(id)?.nome).join(', ').toLowerCase() : ''].filter(Boolean).join(', ');
 const disegno = (r, opz) => r.tipo === 'multi' ? pizzaSVG([], { ...opz, spicchi: r.gusti.map(ingrGusto) }) : pizzaSVG(ingrRiga(r), opz);
 const totale = rows => r2(rows.reduce((a, r) => a + prezzo(r) * r.qta, 0));
@@ -318,13 +330,21 @@ function vCarrello() {
         <span class="d">${esc(c ? c.nome : '')}</span><button class="x" data-act="togli" data-i="${i}">Togli</button>
         <span class="qta-mini"><button data-act="qtaProd" data-i="${i}" data-d="-1" aria-label="Uno in meno">−</button><button data-act="qtaProd" data-i="${i}" data-d="1" aria-label="Uno in più">+</button></span></li>`;
     }
-    const f = F(r.formato), im = IM(r.impasto);
-    const det = r.tipo === 'multi' ? [f.nome, im && +im.sovrapprezzo ? 'impasto ' + im.nome.toLowerCase() : '',
-      ...r.gusti.map(g => variantiGusto(g) ? `${PZ(g.pizza)?.nome} ${variantiGusto(g)}` : '')].filter(Boolean).join(' · ') : [f.nome, im && +im.sovrapprezzo ? 'impasto ' + im.nome.toLowerCase() : '',
-      r.aggiunte.length ? '+ ' + r.aggiunte.map(id => G(id)?.nome).join(', ').toLowerCase() : '',
-      r.tolti.length ? 'senza ' + r.tolti.map(id => G(id)?.nome).join(', ').toLowerCase() : ''].filter(Boolean).join(' · ');
-    return `<li class="line"><span class="t">${r.qta}× ${esc(nomeRiga(r))}</span><span class="p">${eur(prezzo(r) * r.qta)}</span>
-      <span class="d">${esc(det)}</span><button class="x" data-act="togli" data-i="${i}">Togli</button>
+    // stesso schema dello scontrino: formato in testa per famiglia e pizze a più gusti, "Baby" davanti al nome, prezzo per gusto e subtotale
+    const f = F(r.formato), im = IM(r.impasto), tf = tipoFormato(f?.nome), q = r.qta > 1 ? r.qta + '× ' : '';
+    const imp = im && +im.sovrapprezzo ? `<span class="d">impasto ${esc(im.nome.toLowerCase())}</span>` : '';
+    const togli = `<button class="x" data-act="togli" data-i="${i}">Togli</button>`;
+    if (r.tipo === 'multi') {
+      const n = r.gusti.length || 1, quote = quoteGusti(r);
+      return `<li class="line"><span class="testa-r">${q}Pizza ${esc((f?.nome || '').toLowerCase())}</span>
+        ${r.gusti.map((g, k) => `<span class="t gusto-r">1/${n} ${esc(PZ(g.pizza)?.nome || '…')}${varRiga(g.aggiunte, g.tolti) ? ` <span class="var-r">${esc(varRiga(g.aggiunte, g.tolti))}</span>` : ''}</span><span class="p">${eur(quote[k] * r.qta)}</span>`).join('')}
+        ${imp}<span class="sub-r">Subtotale</span><span class="p sub-r">${eur(prezzo(r) * r.qta)}</span>${togli}</li>`;
+    }
+    const nome = r.tipo === 'pers' ? 'Pizza personalizzata' : PZ(r.pizza)?.nome || '';
+    const vv = r.tipo === 'pers' ? (r.aggiunte.length ? 'con ' + r.aggiunte.map(id => G(id)?.nome).join(', ').toLowerCase() : 'solo la base') : varRiga(r.aggiunte, r.tolti);
+    return `<li class="line">${tf === 'grande' ? `<span class="testa-r">Pizza ${esc((f?.nome || '').toLowerCase())}</span>` : ''}
+      <span class="t">${q}${tf === 'baby' ? esc(f.nome) + ' ' : ''}${esc(nome)}</span><span class="p">${eur(prezzo(r) * r.qta)}</span>
+      ${vv ? `<span class="d">${esc(vv)}</span>` : ''}${imp}${togli}
       ${ingrRiga(r).length ? `<span class="ics" aria-hidden="true">${ingrRiga(r).map(icona).join(' ')}</span>` : ''}</li>`;
   }).join('');
   return `<h2>Il tuo ordine</h2>

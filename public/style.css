@@ -507,3 +507,7 @@ header[hidden]{display:none}
 @media (min-width:561px){.hero .page-h{font-size:clamp(26px,2.3vw,32px)}}
 .cli-opz{display:flex;gap:10px;align-items:flex-start;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--sunk);cursor:pointer}.cli-opz input{margin-top:3px;width:18px;height:18px}.cli-opz span{display:flex;flex-direction:column;gap:2px;font-size:14px}
 .avviso-suppl{margin:8px 0 0;font-size:13px;color:var(--muted,#7a6455);background:var(--sunk);border-radius:8px;padding:6px 10px}
+.line .testa-r{grid-column:1/-1;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.line .gusto-r{font-weight:600;padding-left:8px}
+.line .var-r{font-weight:400;font-size:13px;color:var(--muted)}
+.line .sub-r{border-top:1px dotted var(--line);padding-top:3px;margin-top:2px;font-size:13px;font-weight:600}
