@@ -24,7 +24,7 @@
 <script src="common.js"></script>
 <script src="pizza-art.js"></script>
 <script>
-const TOTEM = params.get('totem') === '1';
+const TOTEM_KEY = params.get('totem') || '', TOTEM = !!TOTEM_KEY && TOTEM_KEY !== '0';
 // al tavolo: il QR sul tavolo apre ?p=…&tavolo=CODICE
 const TAV_COD = params.get('tavolo'); let TAVOLO = null;
 const CHIAVE_ULTIMO = 'pz_ultimo_' + SLUG + (TAV_COD ? '_tavolo' : '');
@@ -57,6 +57,7 @@ function perExtra() {
   const x = { dispositivo: DEV, salva: fid.salva, codice: fid.codice || null, codice_amico: fid.amico || null, usa_premio: fid.usaPremio };
   if (fid.consensoToccato) x.consenso = fid.consenso;
   if (CONS()) x.consegna = true;
+  if (TOTEM) x.totem = TOTEM_KEY;
   return x;
 }
 const rossa = () => /pomodoro/i.test(P.descrizione_base || '');

@@ -47,7 +47,7 @@ async function avvio() {
   if (error) { toast(msgErr(error), true); return render(); }
   const r = ruoli.find(x => x.pizzerie.slug === SLUG) || ruoli[0];
   P = r ? r.pizzerie : null; RUOLO = r ? r.ruolo : null;
-  if (P) { await Promise.all([caricaOrdini(), caricaAddetti(), TITOLARE() ? caricaImpostazioni() : null, caricaAbbonamento()]); ascolta(); }
+  if (P) { await Promise.all([caricaOrdini(), caricaAddetti(), TITOLARE() ? caricaImpostazioni() : null, caricaAbbonamento(), TITOLARE() ? caricaTotem() : null]); ascolta(); }
   sb.rpc('is_admin').then(r => { IS_ADMIN = !!r.data; if (IS_ADMIN) render(); });
   render();
   const ab = params.get('abbonamento');
@@ -100,6 +100,12 @@ async function inviaAuth(e) {
 }
 
 /* ---------- abbonamento all'app ---------- */
+let TOTEM_COD = '';
+async function caricaTotem(nuovo) {
+  const { data, error } = await sb.rpc('codice_totem', { p_pizzeria: P.id, p_nuovo: !!nuovo });
+  if (error) { toast(msgErr(error), true); return; }
+  TOTEM_COD = data || '';
+}
 async function caricaAbbonamento() {
   const { data, error } = await sb.rpc('mio_abbonamento', { p_pizzeria: P.id });
   ABB = error ? null : data;
@@ -338,7 +344,7 @@ function vImp() {
       <details><summary>Modifica ingredienti</summary><div class="chips">${D.ingredienti.map(g => `<button class="chip" data-act="pizIngr" data-p="${p.id}" data-g="${g.id}" aria-pressed="${ii.includes(g.id)}"><span class="ic" aria-hidden="true">${icona(g)}</span>${esc(g.nome)}</button>`).join('')}</div></details></td>
     ${cell('pizze', p, 'attiva', 'checkbox')}${del('pizze', p)}</tr>`; }).join('');
   const base = location.href.replace(/gestione\.html.*$/, '');
-  const linkCliente = `${base}?p=${encodeURIComponent(P.slug)}`, linkTotem = `${linkCliente}&totem=1`;
+  const linkCliente = `${base}?p=${encodeURIComponent(P.slug)}`, linkTotem = TOTEM_COD ? `${linkCliente}&totem=${encodeURIComponent(TOTEM_COD)}` : '';
   const sezioni = {
     generale: () => `<section class="set-sec"><h2 class="sec-h">Dati della pizzeria</h2>
       <div class="grid-gen">${gen('nome', 'Nome pizzeria')}${gen('apertura', 'Apertura', 'time')}${gen('chiusura', 'Chiusura', 'time')}${gen('giorni_prenotazione', 'Prenotazioni fino a quanti giorni prima', 'number', 'min="0" max="60"')}</div>
@@ -348,7 +354,9 @@ function vImp() {
       <section class="set-sec"><h2 class="sec-h">Link da condividere</h2>
       <p class="muted">Il primo va sui social, su Google e sui volantini. Il secondo si apre sul totem nel locale.</p>
       <div class="links"><div class="field"><span class="label">Ordini online</span><code class="sel">${esc(linkCliente)}</code></div>
-      <div class="field"><span class="label">Totem nel locale</span><code class="sel">${esc(linkTotem)}</code></div></div></section>`,
+      <div class="field"><span class="label">Totem nel locale</span><code class="sel">${esc(linkTotem || 'Caricamento…')}</code>
+        <span class="muted" style="font-size:13px">Contiene una chiave segreta: non pubblicarlo. Se pensi che qualcuno l'abbia copiato, cambialo e riapri il nuovo link sul totem.</span>
+        <button class="ghost small" style="margin-top:6px;align-self:flex-start" data-act="nuovoTotem">Cambia link del totem</button></div></div></section>`,
     forno: () => `<section class="set-sec"><h2 class="sec-h">Forni</h2>
       <p class="muted">Ogni forno ha i suoi posti e i suoi pizzaioli, che preparano le pizze solo per quel forno. Scegli se un forno lavora per asporto e tavoli, solo per i tavoli o solo per l'asporto. L'app mette ogni pizza nel forno dove sarà pronta prima, tra quelli accesi e adatti a quell'ordine.</p>
       <div class="forni">${forni.map(fo => `<div class="forno-c ${fo.attivo ? '' : 'spento'}">
@@ -880,6 +888,10 @@ const ACT = {
     abbBusy = false;
     if (r.error || !r.data?.url) { render(); toast(r.error || 'Non riesco ad aprire la pagina di pagamento', true); return; }
     location.href = r.data.url;
+  },
+  nuovoTotem: async (d, el) => {
+    if (el.dataset.conf !== '1') { el.dataset.conf = '1'; el.textContent = 'Tocca di nuovo per confermare: il vecchio link smetterà di funzionare'; return; }
+    await caricaTotem(true); render(); toast('Nuovo link del totem pronto: aprilo sul totem del locale');
   },
   esci: async () => { if (canale) sb.removeChannel(canale); await sb.auth.signOut(); utente = null; P = null; render(); },
   ricarica: () => location.reload(),
