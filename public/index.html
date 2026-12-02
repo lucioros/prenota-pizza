@@ -47,8 +47,9 @@ let modo = 'ritiro', indir = (() => { const x = lsGet('pz_ind_' + SLUG); return 
 const CONS = () => modo === 'consegna' && consegnaAttiva();
 const finestra = t => `${ora(t)} e le ${ora(+new Date(t) + 15 * MIN)}`;
 // contanti alla consegna: solo per i clienti scelti dalla pizzeria, dal loro telefono riconosciuto
-const contantiOk = () => CONS() && !!(scheda && scheda.fiducia && scheda.contanti && schedaTel === cliente.tel);
-const pagaOnline = () => CONS() ? !(contantiOk() && pagCons === 'contanti') : modoPag() === 'obbligatorio' || (modoPag() === 'facoltativo' && pagScelta === 'online');
+// vale per la consegna e per il ritiro quando la pizzeria chiede di pagare online
+const contantiOk = () => (CONS() || modoPag() === 'obbligatorio') && !!(scheda && scheda.fiducia && scheda.contanti && schedaTel === cliente.tel);
+const pagaOnline = () => (CONS() || modoPag() === 'obbligatorio') ? !(contantiOk() && pagCons === 'contanti') : (modoPag() === 'facoltativo' && pagScelta === 'online');
 // chiave segreta di questo telefono: dà accesso ai dati completi della tessera
 const DEV = (() => { let t = lsGet('pz_dev'); if (!t || String(t).length < 32) { t = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join(''); lsSet('pz_dev', t); } return t; })();
 const FED = () => P.fedelta || {};
@@ -517,6 +518,9 @@ function vPagamento() {
   if (CONS()) return `<div class="field"><span class="label">Pagamento</span><span class="muted" style="font-size:14px">La consegna si paga con carta al momento dell'ordine: carta di credito o debito, Apple Pay o Google Pay. Il rider non porta il resto.</span></div>`;
   const m = modoPag();
   if (m === 'no') return '';
+  if (m === 'obbligatorio' && contantiOk()) return `<div class="field"><span class="label">Come vuoi pagare?</span><div class="seg">
+    <button class="opt" data-act="pagaCons" data-v="carta" aria-pressed="${pagCons === 'carta'}">Paga ora<small>carta o PayPal</small></button>
+    <button class="opt" data-act="pagaCons" data-v="contanti" aria-pressed="${pagCons === 'contanti'}">Al ritiro<small>in pizzeria</small></button></div></div>`;
   if (m === 'obbligatorio') return `<div class="field"><span class="label">Pagamento</span><span class="muted" style="font-size:14px">Paghi online al momento dell'ordine: carta, PayPal, Apple Pay o Google Pay.</span></div>`;
   return `<div class="field"><span class="label">Come vuoi pagare?</span><div class="seg">
     <button class="opt" data-act="paga" data-v="online" aria-pressed="${pagScelta === 'online'}">Paga ora<small>carta o PayPal</small></button>

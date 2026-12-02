@@ -698,7 +698,7 @@ function descRiga(r) {
 function vCliDett(c) {
   const ord = cliOrdini[c.id];
   const opz = `<label class="cli-opz"><input type="checkbox" data-act="cliContanti" data-id="${c.id}" ${c.contanti ? 'checked' : ''}>
-      <span><b>Può pagare in contanti alla consegna</b><span class="muted">Per gli ordini a domicilio dal suo telefono già riconosciuto. Gli altri clienti pagano sempre con carta.</span></span></label>`;
+      <span><b>Può pagare in contanti</b><span class="muted">Al ritiro in pizzeria e alla consegna a domicilio, ordinando dal suo telefono già riconosciuto. Gli altri clienti pagano con carta quando la pizzeria lo richiede.</span></span></label>`;
   if (!ord) return `<div class="cli-box">${opz}<div class="muted">Carico gli ordini…</div></div>`;
   if (!ord.length) return `<div class="cli-box">${opz}<div class="muted">Nessun ordine completato.</div></div>`;
   // riepilogo: cosa ordina di più
@@ -725,7 +725,7 @@ function vClienti() {
   const lista = clienti.filter(filtri[filtroCli][1]).filter(c => !q || c.nome.toLowerCase().includes(q) || c.telefono.includes(q.replace(/\D/g, '') || '§'));
   const tipoMsg = filtroCli === 'cimanchi' ? 'cimanchi' : 'offerta';
   const righe = lista.map(c => `<tr class="cli-riga ${cliAperto === c.id ? 'aperta' : ''}" data-act="cliDett" data-id="${c.id}">
-    <td><button class="cli-nome" data-act="cliDett" data-id="${c.id}" aria-expanded="${cliAperto === c.id}"><b>${esc(c.nome)}</b> <span aria-hidden="true">${cliAperto === c.id ? '▾' : '▸'}</span></button>${c.contanti ? ' <span class="pill" title="Può pagare in contanti alla consegna">💶 contanti</span>' : ''}<br><span class="mono muted" style="font-size:12px">+${esc(c.telefono)}</span></td>
+    <td><button class="cli-nome" data-act="cliDett" data-id="${c.id}" aria-expanded="${cliAperto === c.id}"><b>${esc(c.nome)}</b> <span aria-hidden="true">${cliAperto === c.id ? '▾' : '▸'}</span></button>${c.contanti ? ' <span class="pill" title="Può pagare in contanti al ritiro e alla consegna">💶 contanti</span>' : ''}<br><span class="mono muted" style="font-size:12px">+${esc(c.telefono)}</span></td>
     <td class="mono">${c.ordini}</td><td class="mono">${eur(c.speso)}</td>
     <td>${c.ultimo ? new Date(c.ultimo).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }) : '—'}${assente(c) ? ' <span class="pill preparazione">assente</span>' : ''}</td>
     <td class="mono">${f.timbri?.attivo ? c.timbri + '/' + f.timbri.soglia : '—'}</td>
@@ -921,7 +921,7 @@ const ACT = {
   cliContanti: async (d, el) => {
     const c = clienti.find(x => x.id === d.id); if (!c) return;
     const v = el.checked;
-    if (await salva('clienti', c.id, { contanti_consegna: v })) { c.contanti = v; render(); toast(v ? `${c.nome} può pagare in contanti alla consegna` : `${c.nome} pagherà con carta`); }
+    if (await salva('clienti', c.id, { contanti_consegna: v })) { c.contanti = v; render(); toast(v ? `${c.nome} può pagare in contanti` : `${c.nome} pagherà con carta`); }
     else { el.checked = !v; }
   },
   cliDett: async (d, el, e) => {
