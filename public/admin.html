@@ -27,6 +27,7 @@
 // Pannello di chi ha creato l'app: tutte le pizzerie, le prove gratuite, gli abbonamenti, i blocchi.
 // Ogni azione passa da funzioni del database che controllano che sia davvero l'amministratore.
 let mfaFase = null, mfaMsg = '', mfaBusy = false, mfaEn = null;
+let logoBusy = null, conferma = null;
 let utente = null, admin = false, pizzerie = [], inAttesa = [], filtro = 'tutte', busy = false, authMsg = '';
 const data = t => t ? new Date(t).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
 const giorniA = t => Math.ceil((new Date(t) - Date.now()) / DAY);
@@ -123,6 +124,10 @@ function vPizzeria(p) {
         : `<button class="ghost small" data-act="imposta" data-id="${p.id}" data-m="abbonamento">Sblocca</button>`}
       <a class="ghost small" href="./?p=${encodeURIComponent(p.slug)}" target="_blank" rel="noopener">Pagina ordini</a>
     </div>
+    <div class="field"><span class="label">Logo nell'intestazione delle sue pagine</span>
+      <div class="adm-logo"><span class="anteprima-logo">${p.logo_url ? `<img src="${esc(p.logo_url)}" alt="Logo di ${esc(p.nome)}">` : pizzaSVG([{ nome: 'Basilico' }], { seme: 'logo' })}</span>
+        <label class="ghost small file-btn">${logoBusy === p.id ? 'Carico…' : p.logo_url ? 'Cambia logo' : 'Carica logo'}<input type="file" accept="image/png,image/jpeg,image/webp" data-logo="${p.id}" ${logoBusy ? 'disabled' : ''} aria-label="Carica il logo di ${esc(p.nome)}"></label>
+        ${p.logo_url ? `<button class="ghost small" data-act="logoVia" data-id="${p.id}">${conferma === p.id ? 'Tocca di nuovo per togliere' : 'Torna al logo standard'}</button>` : '<span class="muted" style="font-size:12px">PNG, JPG o WebP. Meglio con sfondo trasparente.</span>'}</div></div>
     <div class="field"><label class="label" for="n-${p.id}">Note (le vedi solo tu)</label><input id="n-${p.id}" data-nota="${p.id}" value="${esc(p.note || '')}" maxlength="500" placeholder="es. paga in contanti, esclusiva San Cataldo fino a dicembre"></div>
   </article>`;
 }
@@ -183,7 +188,43 @@ async function crea(e) {
   toast(`Creata: ${nome}`); await carica(); render();
 }
 
+// logo: ridotto nel browser (al massimo 512 px), caricato nella cartella pubblica "loghi", poi collegato alla pizzeria
+async function riduci(file) {
+  const img = await new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ko(new Error('Immagine non leggibile')); i.src = URL.createObjectURL(file); });
+  const k = Math.min(1, 512 / Math.max(img.naturalWidth, img.naturalHeight));
+  const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(img.src);
+  return new Promise((ok, ko) => c.toBlob(b => b ? ok(b) : ko(new Error('Conversione non riuscita')), 'image/png'));
+}
+const percorsoLogo = url => (String(url || '').split('/object/public/loghi/')[1] || '');
+async function caricaLogo(id, file) {
+  if (!file) return;
+  if (!/^image\/(png|jpeg|webp)$/.test(file.type)) { toast('Usa un\'immagine PNG, JPG o WebP', true); return; }
+  if (file.size > 10 * 1024 * 1024) { toast('Immagine troppo grande (massimo 10 MB)', true); return; }
+  const pz = pizzerie.find(x => x.id === id); logoBusy = id; render();
+  try {
+    const blob = await riduci(file);
+    const path = `${id}/logo-${Date.now()}.png`;
+    const up = await sb.storage.from('loghi').upload(path, blob, { contentType: 'image/png', upsert: false });
+    if (up.error) throw up.error;
+    const url = sb.storage.from('loghi').getPublicUrl(path).data.publicUrl;
+    const { error } = await sb.rpc('admin_logo', { p_pizzeria: id, p_url: url });
+    if (error) { await sb.storage.from('loghi').remove([path]); throw error; }
+    const vecchio = percorsoLogo(pz?.logo_url); if (vecchio) sb.storage.from('loghi').remove([vecchio]);
+    if (pz) pz.logo_url = url; toast(`Logo di ${pz?.nome || 'pizzeria'} aggiornato`);
+  } catch (e) { toast(msgErr(e), true); }
+  logoBusy = null; render();
+}
+document.addEventListener('change', e => { const t = e.target; if (t.dataset?.logo) caricaLogo(t.dataset.logo, t.files[0]); });
 const ACT = {
+  logoVia: async d => {
+    if (conferma !== d.id) { conferma = d.id; render(); return; }
+    conferma = null; const pz = pizzerie.find(x => x.id === d.id);
+    const { error } = await sb.rpc('admin_logo', { p_pizzeria: d.id, p_url: null });
+    if (error) { toast(msgErr(error), true); return; }
+    const vecchio = percorsoLogo(pz?.logo_url); if (vecchio) sb.storage.from('loghi').remove([vecchio]);
+    if (pz) pz.logo_url = null; render(); toast('Torna il logo standard');
+  },
   filtro: d => { filtro = d.v; render(); },
   esci: async () => { await sb.auth.signOut(); utente = null; admin = false; render(); },
   usaEmail: d => { const el = $('#nv-email'); el.value = d.e; el.scrollIntoView({ block: 'center' }); $('#nv-nome').focus(); },

@@ -154,7 +154,7 @@ function render() {
   document.body.classList.toggle('totem', TOTEM);
   document.title = P.nome;
   $('#brand').textContent = P.nome;
-  $('#logo').innerHTML = pizzaSVG([{ nome: 'Basilico' }], { seme: 'logo' });
+  logoPizzeria(P);
   $('#modo').textContent = TAV_COD ? 'Ordina al tavolo · ' + TAVOLO : TOTEM ? 'Ordina qui' : consegnaAttiva() ? 'Asporto e consegna a domicilio' : 'Ordina da asporto';
   $('#tabs').innerHTML = TOTEM || TAV_COD ? '' : `<a class="tab" href="gestione.html?p=${encodeURIComponent(SLUG)}">Area pizzeria</a>`;
   if (P.sospesa) { $('#main').innerHTML = `<div class="sospesa panel"><span style="font-size:42px" aria-hidden="true">🍕</span><h1 class="page-h" style="font-size:26px;margin:0">Ordini online non disponibili</h1>

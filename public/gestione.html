@@ -175,24 +175,17 @@ async function caricaAddetti() {
   const fo = await sb.from('forni').select('*').eq('pizzeria_id', P.id).order('ordine').order('nome');
   if (!fo.error) { forni = fo.data; D.forni = forni; }
 }
-// Finestra "Chi inizia?": il pizzaiolo sceglie il suo nome e scrive il PIN
+// Finestra "Chi lo prepara?": il pizzaiolo tocca il suo nome e l'ordine parte subito
 function renderPin() {
   const m = $('#modal');
   if (!pinMod) { m.innerHTML = ''; return; }
   const attivi = addetti.filter(a => a.attivo);
-  const corpo = !pinMod.addetto
-    ? `<span class="label">Ordine #${pinMod.numero}</span><h2 class="pin-h">Chi lo prepara?</h2>
-       ${attivi.length ? `<div class="pin-nomi">${attivi.map(a => `<button class="pin-nome" data-act="pinChi" data-id="${a.id}">${esc(a.nome)}</button>`).join('')}</div>`
-         : `<p class="muted">Non ci sono ancora pizzaioli. ${TITOLARE() ? 'Aggiungili in Impostazioni → Pizzaioli e accessi.' : 'Chiedi al titolare di aggiungerli.'}</p>`}`
-    : `<span class="label">Ordine #${pinMod.numero} · ${esc(nomeAddetto(pinMod.addetto))}</span><h2 class="pin-h">Scrivi il tuo PIN</h2>
-       <div class="pin-dots" aria-label="${pinMod.pin.length} cifre inserite">${Array.from({ length: 6 }, (_, i) => `<i class="${i < pinMod.pin.length ? 'on' : ''}"></i>`).join('')}</div>
-       ${pinMod.err ? `<span class="err-msg">${esc(pinMod.err)}</span>` : ''}
-       <div class="pin-pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button data-act="pinNum" data-n="${n}">${n}</button>`).join('')}
-         <button data-act="pinCanc" aria-label="Cancella">⌫</button><button data-act="pinNum" data-n="0">0</button>
-         <button class="ok" data-act="pinOk" ${pinMod.pin.length >= 4 && !pinMod.busy ? '' : 'disabled'} aria-label="Conferma">✓</button></div>
-       <button class="linkbtn" data-act="pinIndietro">Non sono io</button>`;
-  const annullaPin = `<button class="ghost" data-act="pinChiudi" style="margin-top:6px">Annulla</button>`;
-  m.innerHTML = `<div class="overlay" data-act="pinFuori"><div class="done pin-box" role="dialog" aria-label="Chi inizia l'ordine">${corpo}${annullaPin}
+  const corpo = `<span class="label">Ordine #${pinMod.numero}</span><h2 class="pin-h">Chi lo prepara?</h2>
+    ${attivi.length ? `<div class="pin-nomi">${attivi.map(a => `<button class="pin-nome" data-act="pinChi" data-id="${a.id}" ${pinMod.busy ? 'disabled' : ''}>${esc(a.nome)}</button>`).join('')}</div>`
+      : `<p class="muted">Non ci sono ancora pizzaioli. ${TITOLARE() ? 'Aggiungili in Impostazioni → Pizzaioli e accessi.' : 'Chiedi al titolare di aggiungerli.'}</p>`}
+    ${pinMod.err ? `<span class="err-msg">${esc(pinMod.err)}</span>` : ''}
+    <button class="ghost" data-act="pinChiudi" style="margin-top:6px">Annulla</button>`;
+  m.innerHTML = `<div class="overlay" data-act="pinFuori"><div class="done pin-box" role="dialog" aria-label="Chi prepara l'ordine">${corpo}
     <button class="close pin-x" data-act="pinChiudi" aria-label="Chiudi">×</button></div></div>`;
 }
 
@@ -751,15 +744,14 @@ function vPersone() {
   if (mfaOn === null) { mfaOn = false; MFA.attiva().then(f => { mfaOn = f.length > 0; render(); }).catch(() => { }); }
   const righe = addetti.map(a => `<tr>
     <td><input type="text" id="addetti-${a.id}-nome" data-t="addetti" data-id="${a.id}" data-f="nome" value="${esc(a.nome)}" aria-label="nome"></td>
-    <td><div class="pin-set"><input type="password" id="pin-${a.id}" inputmode="numeric" maxlength="6" placeholder="nuovo PIN" aria-label="nuovo PIN di ${esc(a.nome)}" autocomplete="off"><button class="ghost small" data-act="setPin" data-id="${a.id}">Salva PIN</button></div></td>
     <td class="c"><input type="checkbox" data-t="addetti" data-id="${a.id}" data-f="attivo" ${a.attivo ? 'checked' : ''} aria-label="attivo"></td>
     <td class="c"><button class="del ${conferma === a.id ? 'sure' : ''}" data-act="del" data-t="addetti" data-id="${a.id}" aria-label="Elimina">${conferma === a.id ? 'Elimina?' : '×'}</button></td></tr>`).join('');
   const acc = accessi.map(x => `<tr><td>${esc(x.email)}${x.io ? ' <span class="muted">(tu)</span>' : ''}</td>
     <td>${x.ruolo === 'gestore' ? 'Titolare' : 'Banco'}</td>
     <td class="c">${x.io ? '' : `<button class="del ${conferma === x.user_id ? 'sure' : ''}" data-act="delAccesso" data-id="${x.user_id}" aria-label="Togli accesso">${conferma === x.user_id ? 'Togliere?' : '×'}</button>`}</td></tr>`).join('');
   return `<section class="set-sec"><h2 class="sec-h">Pizzaioli</h2>
-    <p class="muted">Chi prepara le pizze. Quando un ordine passa a "Inizia", il pizzaiolo sceglie il suo nome e scrive il suo PIN: così sai chi ha preparato cosa e trovi i numeri in Produttività. Il PIN non si può leggere, solo cambiare.</p>
-    <div class="tbl-wrap"><table><thead><tr><th>Nome</th><th>PIN</th><th>Attivo</th><th></th></tr></thead><tbody>${righe || '<tr><td colspan="4" class="muted">Nessun pizzaiolo.</td></tr>'}</tbody></table></div>
+    <p class="muted">Chi prepara le pizze. Quando un ordine passa a "Inizia", il pizzaiolo tocca il suo nome e l'ordine parte subito: così sai chi ha preparato cosa e trovi i numeri in Produttività.</p>
+    <div class="tbl-wrap"><table><thead><tr><th>Nome</th><th>Attivo</th><th></th></tr></thead><tbody>${righe || '<tr><td colspan="3" class="muted">Nessun pizzaiolo.</td></tr>'}</tbody></table></div>
     <button class="ghost add" data-act="addAddetto">+ Aggiungi pizzaiolo</button></section>
     <section class="set-sec"><h2 class="sec-h">Accessi all'area pizzeria</h2>
     <p class="muted">Il titolare vede tutto. Un accesso Banco, per esempio il tablet vicino al forno, vede solo la coda: niente impostazioni, clienti, incassi o produttività. Chi deve entrare prima si registra in questa pagina, poi lo aggiungi qui con la sua email.</p>
@@ -778,7 +770,7 @@ function vPersone() {
 function render() {
   const t = (id, l) => `<button class="tab" data-act="view" data-v="${id}" aria-current="${view === id}">${l}</button>`;
   $('#brand').textContent = P ? P.nome : 'Prenota la Pizza';
-  $('#logo').innerHTML = pizzaSVG([{ nome: 'Basilico' }], { seme: 'logo' });
+  logoPizzeria(P);
   if (P && !TITOLARE()) view = 'coda';
   $('#tabs').innerHTML = utente ? (P ? t('coda', 'Coda forno') + (TITOLARE() ? t('clienti', 'Clienti') + t('prod', 'Produttività') + t('imp', 'Impostazioni') : '') + `<a class="tab" href="./?p=${encodeURIComponent(P.slug)}" target="_blank" rel="noopener">Pagina ordini</a>` : '')
     + (IS_ADMIN ? `<a class="tab" href="admin.html">Pannello creatore</a>` : '')
@@ -821,18 +813,15 @@ const ACT = {
   },
   view: async d => { view = d.v; conferma = null; if (d.v === 'clienti') await caricaClienti(); if (d.v === 'prod') { prod = null; render(); await caricaProd(); } render(); scrollTo(0, 0); },
   periodo: async d => { periodo = d.v; prod = null; render(); await caricaProd(); render(); },
-  pinChi: d => { pinMod.addetto = d.id; pinMod.pin = ''; pinMod.err = ''; renderPin(); },
-  pinIndietro: () => { pinMod.addetto = null; pinMod.pin = ''; pinMod.err = ''; renderPin(); },
-  pinNum: d => { if (pinMod.pin.length < 6) pinMod.pin += d.n; pinMod.err = ''; renderPin(); },
-  pinCanc: () => { pinMod.pin = pinMod.pin.slice(0, -1); renderPin(); },
-  pinChiudi: () => { pinMod = null; renderPin(); },
-  pinFuori: (d, el, e) => { if (e.target === el) { pinMod = null; renderPin(); } },
-  pinOk: async () => {
-    pinMod.busy = true; renderPin();
-    const { data, error } = await sb.rpc('inizia_ordine', { p_ordine: pinMod.ordine, p_addetto: pinMod.addetto, p_pin: pinMod.pin });
-    if (error) { pinMod.busy = false; pinMod.pin = ''; pinMod.err = msgErr(error); return renderPin(); }
+  pinChi: async d => {
+    if (pinMod.busy) return;
+    pinMod.busy = true; pinMod.err = ''; renderPin();
+    const { data, error } = await sb.rpc('inizia_ordine', { p_ordine: pinMod.ordine, p_addetto: d.id });
+    if (error) { pinMod.busy = false; pinMod.err = msgErr(error); return renderPin(); }
     pinMod = null; await caricaOrdini(); render(); toast(`Ordine iniziato da ${data.nome}`);
   },
+  pinChiudi: () => { pinMod = null; renderPin(); },
+  pinFuori: (d, el, e) => { if (e.target === el) { pinMod = null; renderPin(); } },
   bloccoAdd: async () => {
     const data = $('#bl-data').value, da = $('#bl-da').value, a = $('#bl-a').value;
     if (!data || !da || !a) { toast('Scegli giorno e orari', true); return; }
@@ -875,12 +864,6 @@ const ACT = {
     if (error) return toast(msgErr(error), true);
     addetti.push(data); render();
     const el = document.getElementById(`addetti-${data.id}-nome`); el?.focus(); el?.select();
-  },
-  setPin: async d => {
-    const el = document.getElementById('pin-' + d.id), pin = (el?.value || '').trim();
-    const { error } = await sb.rpc('imposta_pin', { p_addetto: d.id, p_pin: pin });
-    if (error) return toast(msgErr(error), true);
-    el.value = ''; toast(`PIN salvato per ${nomeAddetto(d.id)}`);
   },
   addAccesso: async () => {
     const email = $('#acc-email').value.trim(), ruolo = $('#acc-ruolo').value;
@@ -970,7 +953,7 @@ const ACT = {
   esci: async () => { if (canale) sb.removeChannel(canale); await sb.auth.signOut(); utente = null; P = null; render(); },
   ricarica: () => location.reload(),
   stato: async d => {
-    if (d.s === 'preparazione') { const o = ordini.find(x => x.id === d.id); pinMod = { ordine: d.id, numero: o?.numero, addetto: null, pin: '', err: '' }; return renderPin(); }
+    if (d.s === 'preparazione') { const o = ordini.find(x => x.id === d.id); pinMod = { ordine: d.id, numero: o?.numero, err: '', busy: false }; return renderPin(); }
     const { error } = await sb.rpc('cambia_stato', { p_ordine: d.id, p_stato: d.s });
     if (error) return toast(msgErr(error), true);
     await caricaOrdini(); render();
@@ -1037,10 +1020,6 @@ document.addEventListener('click', e => {
 document.addEventListener('keydown', e => {
   if (!pinMod) return;
   if (e.key === 'Escape') { pinMod = null; return renderPin(); }
-  if (!pinMod.addetto) return;
-  if (/^[0-9]$/.test(e.key)) ACT.pinNum({ n: e.key });
-  else if (e.key === 'Backspace') ACT.pinCanc();
-  else if (e.key === 'Enter' && pinMod.pin.length >= 4) ACT.pinOk();
 });
 document.addEventListener('input', e => {
   if (e.target.id !== 'cerca-cli') return;

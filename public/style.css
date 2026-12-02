@@ -479,3 +479,11 @@ button.link{border:0;background:none;padding:0;color:var(--accent);font:inherit;
 .blocco-add{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap}
 .blocco-add .field{display:flex;flex-direction:column;gap:4px;flex:0 1 auto}
 .blocco-add .field input{flex:none;height:auto;width:auto}
+.brand-logo.con-img{width:auto;max-width:140px}
+.brand-logo.con-img img{display:block;height:38px;width:auto;max-width:140px;object-fit:contain;border-radius:6px}
+.adm-logo{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.adm-logo .anteprima-logo{height:44px;min-width:44px;max-width:150px;display:flex;align-items:center;justify-content:center;border:1px dashed var(--line,#ccc);border-radius:8px;padding:3px;background:var(--surface)}
+.adm-logo .anteprima-logo img{max-height:38px;max-width:144px;object-fit:contain}
+.adm-logo .anteprima-logo svg{width:36px;height:36px}
+.file-btn{position:relative;overflow:hidden;cursor:pointer}
+.file-btn input{position:absolute;inset:0;opacity:0;cursor:pointer}

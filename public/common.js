@@ -42,3 +42,15 @@ async function invoca(nome, body) {
 function qrSVG(testo) {
   try { const q = window.qrcode(0, 'M'); q.addData(testo); q.make(); return q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); } catch (e) { return ''; }
 }
+
+// logo nell'intestazione: quello caricato per la pizzeria, altrimenti la pizza disegnata
+function logoPizzeria(pz) {
+  const el = document.getElementById('logo'); if (!el) return;
+  const url = pz && pz.logo_url;
+  if (url && /^https:\/\//.test(url)) {
+    if (el.dataset.url === url) return;
+    el.dataset.url = url; el.classList.add('con-img');
+    el.innerHTML = `<img src="${esc(url)}" alt="" decoding="async">`;
+    el.querySelector('img').addEventListener('error', () => { el.dataset.url = ''; el.classList.remove('con-img'); el.innerHTML = pizzaSVG([{ nome: 'Basilico' }], { seme: 'logo' }); });
+  } else { el.dataset.url = ''; el.classList.remove('con-img'); el.innerHTML = pizzaSVG([{ nome: 'Basilico' }], { seme: 'logo' }); }
+}
