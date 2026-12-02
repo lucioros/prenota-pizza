@@ -35,10 +35,16 @@ Deno.serve(async (req) => {
     if (azione === 'checkout') {
       const price = Deno.env.get('STRIPE_PRICE_ABBONAMENTO');
       if (!price) return json({ error: 'L\'abbonamento online non è ancora configurato: contatta chi ti ha fornito l\'app' }, 409);
+      // durante la prova la carta si inserisce subito, ma il primo addebito parte quando la prova finisce
+      // deno-lint-ignore no-explicit-any
+      const sub: Record<string, any> = { metadata: { pizzeria_id: pizzeria } };
+      const resta = a.modo === 'prova' && a.prova_fino ? new Date(a.prova_fino).getTime() - Date.now() : 0;
+      if (resta > 49 * 3600e3) sub.trial_end = Math.floor(new Date(a.prova_fino).getTime() / 1000);
+      else if (resta > 0) sub.trial_period_days = 1;   // Stripe vuole almeno 48 ore di anticipo: negli ultimi 2 giorni la prova Stripe dura un giorno
       const s = await stripe('POST', '/v1/checkout/sessions', {
         mode: 'subscription', customer, locale: 'it', client_reference_id: pizzeria,
         line_items: { 0: { price, quantity: 1 } },
-        subscription_data: { metadata: { pizzeria_id: pizzeria } }, metadata: { pizzeria_id: pizzeria },
+        subscription_data: sub, metadata: { pizzeria_id: pizzeria },
         success_url: torna('ok'), cancel_url: torna('annullato'),
       });
       return json({ url: s.url });

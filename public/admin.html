@@ -40,7 +40,7 @@ function stato(p) {
     : { t: 'Prova scaduta', c: 'ko', d: `Scaduta il ${data(p.prova_fino)}: deve attivare l'abbonamento` };
   const s = p.stripe_stato;
   if (s === 'active') return { t: 'Pagato', c: 'ok', d: p.prossimo_rinnovo ? `Rinnovo il ${data(p.prossimo_rinnovo)}` : 'Abbonamento attivo' };
-  if (s === 'trialing') return { t: 'Pagato', c: 'ok', d: 'Periodo di prova di Stripe' };
+  if (s === 'trialing') return { t: 'Carta inserita', c: 'ok', d: p.prossimo_rinnovo ? `Primo addebito il ${data(p.prossimo_rinnovo)}, a fine prova` : 'Primo addebito a fine prova' };
   if (s === 'past_due') return { t: 'Pagamento in ritardo', c: 'ritardo', d: 'Stripe sta riprovando: per ora resta attiva' };
   if (s === 'unpaid') return { t: 'Non pagato', c: 'ko', d: 'Sospesa in automatico' };
   if (s === 'canceled') return { t: 'Disdetto', c: 'ko', d: 'Abbonamento chiuso: sospesa' };
