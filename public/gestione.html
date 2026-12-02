@@ -74,7 +74,7 @@ function vLogin() {
     <p class="muted" style="margin:0">${reg ? 'Dopo la registrazione l\'account va abilitato per la tua pizzeria.' : 'Entra per vedere la coda del forno e cambiare listino e prezzi.'}</p>
     <form id="auth-form" class="auth-form">
       <div class="field"><label class="label" for="a-email">Email</label><input id="a-email" type="email" required autocomplete="email"></div>
-      <div class="field"><label class="label" for="a-pass">Password</label><input id="a-pass" type="password" required minlength="8" autocomplete="${reg ? 'new-password' : 'current-password'}"></div>
+      <div class="field"><label class="label" for="a-pass">Password</label><input id="a-pass" type="password" required minlength="${reg ? 10 : 6}" autocomplete="${reg ? 'new-password' : 'current-password'}" ${reg ? 'aria-describedby="a-pass-h"' : ''}>${reg ? '<span id="a-pass-h" class="muted" style="font-size:13px">Almeno 10 caratteri, con lettere maiuscole, minuscole e numeri.</span>' : ''}</div>
       ${authMsg ? `<span class="${authMsg.startsWith('✓') ? 'ok-msg' : 'err-msg'}">${esc(authMsg)}</span>` : ''}
       <button class="primary" type="submit" ${authBusy ? 'disabled' : ''}>${authBusy ? 'Attendi…' : reg ? 'Crea account' : 'Accedi'}</button>
     </form>
@@ -84,6 +84,10 @@ function vLogin() {
 async function inviaAuth(e) {
   e.preventDefault();
   const email = $('#a-email').value.trim(), password = $('#a-pass').value;
+  if (authMode === 'signup') {
+    const manca = password.length < 10 ? 'almeno 10 caratteri' : !/[a-z]/.test(password) ? 'almeno una lettera minuscola' : !/[A-Z]/.test(password) ? 'almeno una lettera maiuscola' : !/[0-9]/.test(password) ? 'almeno un numero' : '';
+    if (manca) { authMsg = `La password deve avere ${manca}.`; render(); $('#a-email').value = email; $('#a-pass').focus(); return; }
+  }
   authBusy = true; authMsg = ''; render(); $('#a-email').value = email;
   let res;
   if (authMode === 'signup') {
