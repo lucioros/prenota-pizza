@@ -1,14 +1,13 @@
 // Collega il conto Stripe di una pizzeria (Stripe Connect, account Standard).
 // Solo chi lavora nella pizzeria può usarla.
-import { admin, CORS, json, SITE_URL, stripe } from '../_shared/comune.ts';
+import { admin, CORS, json, SITE_URL, stripe, utenteDa } from '../_shared/comune.ts';
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return json({ error: 'Metodo non consentito' }, 405);
   try {
-    const token = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
-    const { data: u } = await admin.auth.getUser(token);
-    if (!u?.user) return json({ error: 'Accedi di nuovo all\'area pizzeria' }, 401);
+    const u = await utenteDa(req);
+    if (!u.user) return json({ error: u.errore }, u.stato);
 
     const { pizzeria_id, azione } = await req.json();
     const { data: st } = await admin.from('staff').select('ruolo').eq('pizzeria_id', pizzeria_id).eq('user_id', u.user.id).maybeSingle();

@@ -1,6 +1,6 @@
 // Abbonamento mensile della pizzeria all'app: pagina di pagamento Stripe e area per gestire carta e fatture.
 // I soldi arrivano sul conto Stripe di chi ha creato l'app (non su quello della pizzeria).
-import { admin, CORS, json, SITE_URL, stripe } from '../_shared/comune.ts';
+import { admin, CORS, json, SITE_URL, stripe, utenteDa } from '../_shared/comune.ts';
 
 const ATTIVI = ['active', 'trialing', 'past_due'];
 
@@ -8,9 +8,8 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return json({ error: 'Metodo non consentito' }, 405);
   try {
-    const jwt = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
-    const { data: u } = await admin.auth.getUser(jwt);
-    if (!u?.user) return json({ error: 'Accedi di nuovo' }, 401);
+    const u = await utenteDa(req);
+    if (!u.user) return json({ error: u.errore }, u.stato);
     const { azione, pizzeria } = await req.json();
     if (typeof pizzeria !== 'string' || !/^[0-9a-f-]{36}$/i.test(pizzeria)) return json({ error: 'Pizzeria non valida' }, 400);
     const { data: st } = await admin.from('staff').select('ruolo').eq('pizzeria_id', pizzeria).eq('user_id', u.user.id).maybeSingle();

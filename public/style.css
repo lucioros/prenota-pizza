@@ -463,3 +463,10 @@ button.link{border:0;background:none;padding:0;color:var(--accent);font:inherit;
 .abb-banner b{display:block}
 .sospesa{max-width:520px;margin:40px auto;text-align:center;display:flex;flex-direction:column;gap:10px;align-items:center}
 @media (max-width:520px){.adm-info{grid-template-columns:1fr 1fr}}
+
+/* verifica in due passaggi */
+.mfa-input { font-family: var(--mono, ui-monospace, monospace); font-size: 24px; letter-spacing: .35em; text-align: center; max-width: 220px; }
+.mfa-passi { margin: 8px 0 12px; padding-left: 20px; display: grid; gap: 10px; }
+.mfa-passi li { line-height: 1.45; }
+.mfa-qr { display: block; margin: 10px 0 6px; width: 180px; height: 180px; background: #fff; padding: 8px; border-radius: 10px; border: 1px solid var(--line, #ddd); }
+.mfa-setup code { word-break: break-all; }

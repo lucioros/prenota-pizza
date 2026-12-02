@@ -13,6 +13,22 @@ function chiaveSegreta(): string {
 // Client con pieni poteri: solo lato server
 export const admin = createClient(Deno.env.get('SUPABASE_URL')!, chiaveSegreta(), { auth: { persistSession: false } });
 
+// Utente della richiesta. Se ha attivato la verifica in due passaggi, la sessione deve aver scritto il codice.
+export async function utenteDa(req: Request) {
+  const jwt = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+  const { data: u } = await admin.auth.getUser(jwt);
+  if (!u?.user) return { user: null, errore: 'Accedi di nuovo all\'area pizzeria', stato: 401 };
+  let aal = 'aal1';
+  try {
+    const b = jwt.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    aal = JSON.parse(atob(b + '='.repeat((4 - b.length % 4) % 4))).aal || 'aal1';
+  } catch (_) { /* resta aal1 */ }
+  // deno-lint-ignore no-explicit-any
+  const conCodice = ((u.user as any).factors || []).some((f: { status: string }) => f.status === 'verified');
+  if (conCodice && aal !== 'aal2') return { user: null, errore: 'Scrivi il codice di verifica: esci e rientra nell\'area pizzeria', stato: 401 };
+  return { user: u.user, errore: '', stato: 200 };
+}
+
 export const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',

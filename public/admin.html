@@ -21,10 +21,12 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="common.js"></script>
+<script src="mfa.js"></script>
 <script src="pizza-art.js"></script>
 <script>
 // Pannello di chi ha creato l'app: tutte le pizzerie, le prove gratuite, gli abbonamenti, i blocchi.
 // Ogni azione passa da funzioni del database che controllano che sia davvero l'amministratore.
+let mfaFase = null, mfaMsg = '', mfaBusy = false, mfaEn = null;
 let utente = null, admin = false, pizzerie = [], inAttesa = [], filtro = 'tutte', busy = false, authMsg = '';
 const data = t => t ? new Date(t).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
 const giorniA = t => Math.ceil((new Date(t) - Date.now()) / DAY);
@@ -50,7 +52,17 @@ function stato(p) {
 async function avvio() {
   const { data: d } = await sb.auth.getSession();
   utente = d.session?.user || null;
-  if (utente) { const r = await sb.rpc('is_admin'); admin = !!r.data; if (admin) await carica(); }
+  mfaFase = null;
+  if (utente) {
+    if (await MFA.daChiedere()) { mfaFase = 'codice'; return render(); }
+    const r = await sb.rpc('is_admin'); admin = !!r.data;
+    // il pannello creatore richiede sempre la verifica in due passaggi: se non c'è ancora, si attiva adesso
+    if (!admin && (await sb.rpc('sono_admin')).data) {
+      try { mfaEn = await MFA.inizia(); mfaFase = 'attiva'; } catch (e) { toast(msgErr(e), true); }
+      return render();
+    }
+    if (admin) await carica();
+  }
   render();
 }
 async function carica() {
@@ -133,6 +145,8 @@ function render() {
   $('#logo').innerHTML = pizzaSVG([{ nome: 'Basilico' }], { seme: 'logo' });
   $('#tabs').innerHTML = utente ? `<a class="tab" href="gestione.html">Area pizzeria</a><button class="tab totem-btn" data-act="esci">Esci</button>` : '';
   if (!utente) { $('#main').innerHTML = vLogin(); $('#auth-form').addEventListener('submit', accedi); return; }
+  if (mfaFase === 'codice') { $('#main').innerHTML = vChiediCodice(mfaMsg, mfaBusy); $('#mfa-form').addEventListener('submit', inviaCodice); if (!mfaBusy) $('#mfa-codice').focus(); return; }
+  if (mfaFase === 'attiva') { $('#main').innerHTML = `<div class="auth panel" style="max-width:560px"><h1 class="page-h" style="font-size:26px">Proteggi il pannello creatore</h1>${vAttivaCodice(mfaEn, mfaMsg, mfaBusy, 'Da qui controlli tutte le pizzerie, quindi oltre alla password serve un codice dal tuo telefono. Si configura una volta sola.')}</div>`; $('#mfa-form-attiva').addEventListener('submit', confermaMfa); return; }
   if (!admin) { $('#main').innerHTML = `<div class="auth panel"><h1 class="page-h" style="font-size:26px">Accesso riservato</h1><p>Questo pannello è solo per chi ha creato l'app. Hai effettuato l'accesso come <b>${esc(utente.email)}</b>.</p><a class="ghost" href="gestione.html">Vai all'area pizzeria</a></div>`; return; }
   const y = scrollY; $('#main').innerHTML = vPannello(); scrollTo(0, y);
   $('#nuova').addEventListener('submit', crea);
@@ -145,6 +159,19 @@ async function accedi(e) {
   const { error } = await sb.auth.signInWithPassword({ email, password }); busy = false;
   if (error) { authMsg = /Invalid login/i.test(error.message) ? 'Email o password non corrette.' : error.message; render(); return; }
   avvio();
+}
+async function inviaCodice(e) {
+  e.preventDefault(); const c = MFA.pulisci($('#mfa-codice').value);
+  if (c.length < 6) { mfaMsg = 'Scrivi tutte e 6 le cifre.'; render(); return; }
+  mfaBusy = true; mfaMsg = ''; render();
+  try { await MFA.verifica(c); mfaBusy = false; avvio(); } catch (err) { mfaBusy = false; mfaMsg = MFA.errore(err); render(); }
+}
+async function confermaMfa(e) {
+  e.preventDefault(); const c = MFA.pulisci($('#mfa-nuovo').value);
+  if (c.length < 6) { mfaMsg = 'Scrivi tutte e 6 le cifre.'; render(); return; }
+  mfaBusy = true; mfaMsg = ''; render();
+  try { await MFA.conferma(mfaEn.id, c); mfaBusy = false; mfaEn = null; toast('Verifica attiva: ogni volta che entri ti chiederà il codice'); avvio(); }
+  catch (err) { mfaBusy = false; mfaMsg = MFA.errore(err); render(); }
 }
 async function crea(e) {
   e.preventDefault();
@@ -174,7 +201,7 @@ document.addEventListener('change', async e => {
   const { error } = await sb.rpc('admin_imposta', { p_pizzeria: t.dataset.nota, p_modo: null, p_note: t.value });
   if (error) toast(msgErr(error), true); else { toast('Nota salvata'); const p = pizzerie.find(x => x.id === t.dataset.nota); if (p) p.note = t.value; }
 });
-sb.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT') { utente = null; admin = false; render(); } });
+sb.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT') { utente = null; admin = false; mfaFase = null; render(); } });
 avvio();
 </script>
 </body>

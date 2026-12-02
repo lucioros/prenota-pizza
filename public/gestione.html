@@ -23,6 +23,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script src="common.js"></script>
+<script src="mfa.js"></script>
 <script src="pizza-art.js"></script>
 <script>
 let utente = null, P = null, view = 'coda', ordini = [], ritiratiOggi = 0, conferma = null, canale = null;
@@ -30,6 +31,7 @@ let D = { formati: [], impasti: [], ingredienti: [], pizze: [], pi: [], stripe: 
 let visti = null, stripeBusy = false, ABB = null, IS_ADMIN = false, abbBusy = false;
 let clienti = [], topPers = [], filtroCli = 'tutti', cercaCli = '';
 let authMode = 'login', authMsg = '', authBusy = false;
+let mfaChiedi = false, mfaMsg = '', mfaBusy = false, mfaOn = null, mfaEn = null;
 // ruolo: 'gestore' = titolare (vede tutto), 'banco' = tablet del banco (solo la coda)
 let tavoli = [], forni = [], modIngr = null;
 const USO = { tutti: 'Asporto e tavoli', tavoli: 'Solo tavoli', asporto: 'Solo asporto' };
@@ -43,12 +45,14 @@ async function avvio() {
   const { data } = await sb.auth.getSession();
   utente = data.session?.user || null;
   if (!utente) return render();
+  if (await MFA.daChiedere()) { mfaChiedi = true; return render(); }
+  mfaChiedi = false;
   const { data: ruoli, error } = await sb.from('staff').select('ruolo, pizzerie(*)').eq('user_id', utente.id);
   if (error) { toast(msgErr(error), true); return render(); }
   const r = ruoli.find(x => x.pizzerie.slug === SLUG) || ruoli[0];
   P = r ? r.pizzerie : null; RUOLO = r ? r.ruolo : null;
   if (P) { await Promise.all([caricaOrdini(), caricaAddetti(), TITOLARE() ? caricaImpostazioni() : null, caricaAbbonamento(), TITOLARE() ? caricaTotem() : null]); ascolta(); }
-  sb.rpc('is_admin').then(r => { IS_ADMIN = !!r.data; if (IS_ADMIN) render(); });
+  sb.rpc('sono_admin').then(r => { IS_ADMIN = !!r.data; if (IS_ADMIN) render(); });
   render();
   const ab = params.get('abbonamento');
   if (P && ab) {
@@ -65,7 +69,24 @@ async function avvio() {
     toast(P.pagamenti_attivi ? 'Pagamenti online attivi' : 'Configurazione Stripe non ancora completa');
   }
 }
-sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') { utente = null; P = null; render(); } });
+sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') { utente = null; P = null; mfaChiedi = false; mfaOn = null; mfaEn = null; render(); } });
+async function inviaCodice(e) {
+  e.preventDefault();
+  const c = MFA.pulisci($('#mfa-codice').value);
+  if (c.length < 6) { mfaMsg = 'Scrivi tutte e 6 le cifre.'; render(); return; }
+  mfaBusy = true; mfaMsg = ''; render();
+  try { await MFA.verifica(c); mfaBusy = false; mfaChiedi = false; avvio(); }
+  catch (err) { mfaBusy = false; mfaMsg = MFA.errore(err); render(); $('#mfa-codice')?.focus(); }
+}
+async function confermaMfa(e) {
+  e.preventDefault();
+  const c = MFA.pulisci($('#mfa-nuovo').value);
+  if (c.length < 6) { mfaMsg = 'Scrivi tutte e 6 le cifre.'; render(); return; }
+  mfaBusy = true; mfaMsg = ''; render();
+  try { await MFA.conferma(mfaEn.id, c); mfaOn = true; mfaEn = null; toast('Verifica in due passaggi attiva: dal prossimo accesso ti chiederà il codice'); }
+  catch (err) { mfaMsg = MFA.errore(err); }
+  mfaBusy = false; render();
+}
 
 function vLogin() {
   const reg = authMode === 'signup';
@@ -706,6 +727,7 @@ function vSala() {
 }
 function vPersone() {
   if (!vPersone.caricato) { vPersone.caricato = true; caricaAccessi().then(render); }
+  if (mfaOn === null) { mfaOn = false; MFA.attiva().then(f => { mfaOn = f.length > 0; render(); }).catch(() => { }); }
   const righe = addetti.map(a => `<tr>
     <td><input type="text" id="addetti-${a.id}-nome" data-t="addetti" data-id="${a.id}" data-f="nome" value="${esc(a.nome)}" aria-label="nome"></td>
     <td><div class="pin-set"><input type="password" id="pin-${a.id}" inputmode="numeric" maxlength="6" placeholder="nuovo PIN" aria-label="nuovo PIN di ${esc(a.nome)}" autocomplete="off"><button class="ghost small" data-act="setPin" data-id="${a.id}">Salva PIN</button></div></td>
@@ -723,7 +745,12 @@ function vPersone() {
     <div class="tbl-wrap"><table><thead><tr><th>Email</th><th>Ruolo</th><th></th></tr></thead><tbody>${acc || '<tr><td colspan="3" class="muted">Carico…</td></tr>'}</tbody></table></div>
     <div class="acc-add"><input id="acc-email" type="email" placeholder="email dell'account" aria-label="email">
       <select id="acc-ruolo" aria-label="ruolo"><option value="banco">Banco (solo coda)</option><option value="gestore">Titolare</option></select>
-      <button class="ghost" data-act="addAccesso">Aggiungi accesso</button></div></section>`;
+      <button class="ghost" data-act="addAccesso">Aggiungi accesso</button></div></section>
+    <section class="set-sec"><h2 class="sec-h">Verifica in due passaggi</h2>
+    <p class="muted">Dopo la password l'app ti chiede anche un codice di 6 cifre che compare sul tuo telefono: se qualcuno scopre la tua password, senza il telefono non entra. Vale per il tuo account, <b>${esc(utente.email)}</b>.</p>
+    ${mfaOn ? `<p class="ok-msg" style="margin:0 0 8px">✓ Attiva su questo account</p><button class="ghost small" data-act="mfaOff">Disattiva</button>`
+      : mfaEn ? vAttivaCodice(mfaEn, mfaMsg, mfaBusy) + '<button class="linkbtn" data-act="mfaAnnulla">Annulla</button>'
+      : '<button class="ghost" data-act="mfaInizia">Attiva la verifica in due passaggi</button>'}</section>`;
 }
 
 /* ---------- vista ---------- */
@@ -736,12 +763,14 @@ function render() {
     + (IS_ADMIN ? `<a class="tab" href="admin.html">Pannello creatore</a>` : '')
     + `<button class="tab totem-btn" data-act="esci">Esci</button>` : '';
   if (!utente) { $('#main').innerHTML = vLogin(); $('#auth-form').addEventListener('submit', inviaAuth); return; }
+  if (mfaChiedi) { $('#tabs').innerHTML = `<button class="tab totem-btn" data-act="esci">Esci</button>`; $('#main').innerHTML = vChiediCodice(mfaMsg, mfaBusy); $('#mfa-form').addEventListener('submit', inviaCodice); if (!mfaBusy) $('#mfa-codice').focus(); return; }
   if (!P) { $('#main').innerHTML = `<div class="auth panel"><h1 class="page-h" style="font-size:26px">Account non ancora abilitato</h1>
     <p>Hai effettuato l'accesso come <b>${esc(utente.email)}</b>, ma questo account non è ancora collegato a nessuna pizzeria.</p>
     <p class="muted">Chiedi di abilitarlo, poi ricarica la pagina.</p><button class="ghost" data-act="ricarica">Ricarica</button></div>`; return; }
   const y = scrollY;
   $('#main').innerHTML = vAbbBanner() + (view === 'imp' ? vImp() : view === 'clienti' ? vClienti() : view === 'prod' ? vProd() : vCoda());
   renderPin();
+  $('#mfa-form-attiva')?.addEventListener('submit', confermaMfa);
   if (view !== 'coda') scrollTo(0, y);
 }
 
@@ -892,6 +921,12 @@ const ACT = {
     abbBusy = false;
     if (r.error || !r.data?.url) { render(); toast(r.error || 'Non riesco ad aprire la pagina di pagamento', true); return; }
     location.href = r.data.url;
+  },
+  mfaInizia: async () => { try { mfaMsg = ''; mfaEn = await MFA.inizia(); render(); $('#mfa-nuovo')?.scrollIntoView({ block: 'center' }); } catch (e) { toast(msgErr(e), true); } },
+  mfaAnnulla: () => { mfaEn = null; mfaMsg = ''; render(); },
+  mfaOff: async (d, el) => {
+    if (el.dataset.conf !== '1') { el.dataset.conf = '1'; el.textContent = 'Tocca di nuovo per disattivarla'; return; }
+    try { await MFA.disattiva(); mfaOn = false; render(); toast('Verifica in due passaggi disattivata'); } catch (e) { toast(msgErr(e), true); }
   },
   nuovoTotem: async (d, el) => {
     if (el.dataset.conf !== '1') { el.dataset.conf = '1'; el.textContent = 'Tocca di nuovo per confermare: il vecchio link smetterà di funzionare'; return; }
