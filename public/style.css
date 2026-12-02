@@ -490,3 +490,5 @@ button.link{border:0;background:none;padding:0;color:var(--accent);font:inherit;
 .banner-logo{width:100%;background:var(--surface);border-bottom:1px solid var(--line)}
 .banner-logo img{display:block;width:100%;height:auto;max-height:45vh;object-fit:contain;margin:0 auto}
 .brand-logo[hidden],.banner-logo[hidden]{display:none}
+header[hidden]{display:none}
+.senza-testa .cart{top:calc(env(safe-area-inset-top,0px) + 16px)}
