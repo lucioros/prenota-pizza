@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Pannello del creatore</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="brand"><span class="brand-logo" id="logo" aria-hidden="true"></span><div class="brand-txt"><span class="label">Pannello del creatore</span><b>Prenota la Pizza</b></div></div>
+    <nav class="tabs" id="tabs"></nav>
+  </div>
+</header>
+<main class="wrap" id="main"></main>
+<div id="toast" class="toast" hidden></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="common.js"></script>
+<script src="pizza-art.js"></script>
+<script>
+// Pannello di chi ha creato l'app: tutte le pizzerie, le prove gratuite, gli abbonamenti, i blocchi.
+// Ogni azione passa da funzioni del database che controllano che sia davvero l'amministratore.
+let utente = null, admin = false, pizzerie = [], inAttesa = [], filtro = 'tutte', busy = false, authMsg = '';
+const data = t => t ? new Date(t).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
+const giorniA = t => Math.ceil((new Date(t) - Date.now()) / DAY);
+const slugDa = s => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+
+// Lo stato in parole, con il colore che serve a capirlo al volo
+function stato(p) {
+  if (p.modo === 'gratuito') return { t: 'Gratuito', c: 'ok', d: 'Attiva senza pagare' };
+  if (p.modo === 'bloccato') return { t: 'Bloccata', c: 'ko', d: 'Bloccata da te' };
+  if (p.modo === 'attesa') return { t: 'In attesa', c: 'grigio', d: 'Non ancora attivata: dai una prova o aspetta che paghi' };
+  if (p.modo === 'prova') return p.attivo
+    ? { t: 'In prova', c: 'prova', d: `Fino al ${data(p.prova_fino)} · ${giorniA(p.prova_fino)} giorni` }
+    : { t: 'Prova scaduta', c: 'ko', d: `Scaduta il ${data(p.prova_fino)}: deve attivare l'abbonamento` };
+  const s = p.stripe_stato;
+  if (s === 'active') return { t: 'Pagato', c: 'ok', d: p.prossimo_rinnovo ? `Rinnovo il ${data(p.prossimo_rinnovo)}` : 'Abbonamento attivo' };
+  if (s === 'trialing') return { t: 'Pagato', c: 'ok', d: 'Periodo di prova di Stripe' };
+  if (s === 'past_due') return { t: 'Pagamento in ritardo', c: 'ritardo', d: 'Stripe sta riprovando: per ora resta attiva' };
+  if (s === 'unpaid') return { t: 'Non pagato', c: 'ko', d: 'Sospesa in automatico' };
+  if (s === 'canceled') return { t: 'Disdetto', c: 'ko', d: 'Abbonamento chiuso: sospesa' };
+  return { t: 'Da pagare', c: 'ko', d: 'Deve attivare l\'abbonamento' };
+}
+
+async function avvio() {
+  const { data: d } = await sb.auth.getSession();
+  utente = d.session?.user || null;
+  if (utente) { const r = await sb.rpc('is_admin'); admin = !!r.data; if (admin) await carica(); }
+  render();
+}
+async function carica() {
+  const [a, b] = await Promise.all([sb.rpc('admin_pizzerie'), sb.rpc('admin_utenti_in_attesa')]);
+  if (a.error) { toast(msgErr(a.error), true); return; }
+  pizzerie = a.data || []; inAttesa = b.data || [];
+}
+
+function vLogin() {
+  return `<div class="auth panel"><h1 class="page-h" style="font-size:28px">Accedi</h1>
+    <p class="muted" style="margin:0">Pannello riservato a chi ha creato l'app.</p>
+    <form id="auth-form" class="auth-form">
+      <div class="field"><label class="label" for="a-email">Email</label><input id="a-email" type="email" required autocomplete="email"></div>
+      <div class="field"><label class="label" for="a-pass">Password</label><input id="a-pass" type="password" required autocomplete="current-password"></div>
+      ${authMsg ? `<span class="err-msg">${esc(authMsg)}</span>` : ''}
+      <button class="primary" type="submit" ${busy ? 'disabled' : ''}>${busy ? 'Attendi…' : 'Accedi'}</button>
+    </form></div>`;
+}
+
+function vPannello() {
+  const conta = { tutte: pizzerie.length, attive: pizzerie.filter(p => p.attivo).length, prova: pizzerie.filter(p => p.modo === 'prova' && p.attivo).length,
+    sospese: pizzerie.filter(p => !p.attivo).length };
+  const pagano = pizzerie.filter(p => p.modo === 'abbonamento' && ['active', 'trialing', 'past_due'].includes(p.stripe_stato)).length;
+  const lista = pizzerie.filter(p => filtro === 'tutte' || (filtro === 'attive' ? p.attivo : filtro === 'prova' ? p.modo === 'prova' && p.attivo : !p.attivo));
+  const tab = (k, l) => `<button class="opt" data-act="filtro" data-v="${k}" aria-pressed="${filtro === k}">${l}<small>${conta[k]}</small></button>`;
+  return `<h1 class="page-h">Le tue pizzerie</h1>
+    <div class="adm-kpi">
+      <div class="panel"><span class="label">Pizzerie</span><b class="mono">${conta.tutte}</b></div>
+      <div class="panel"><span class="label">Pagano l'abbonamento</span><b class="mono">${pagano}</b></div>
+      <div class="panel"><span class="label">In prova</span><b class="mono">${conta.prova}</b></div>
+      <div class="panel"><span class="label">Sospese</span><b class="mono">${conta.sospese}</b></div>
+    </div>
+    <div class="seg" style="margin:18px 0 12px">${tab('tutte', 'Tutte')}${tab('attive', 'Attive')}${tab('prova', 'In prova')}${tab('sospese', 'Sospese')}</div>
+    <div class="adm-list">${lista.map(vPizzeria).join('') || '<div class="empty">Nessuna pizzeria in questo elenco.</div>'}</div>
+    ${vNuova()}
+    ${inAttesa.length ? `<section class="set-sec"><h2 class="sec-h">Account registrati senza pizzeria</h2>
+      <p class="muted">Si sono registrati nella pagina di gestione ma non hanno ancora una pizzeria. Crea la loro pizzeria qui sopra.</p>
+      <div class="adm-attesa">${inAttesa.map(u => `<div class="panel"><b>${esc(u.email)}</b><span class="muted">Registrato il ${data(u.creato_il)}${u.confermato ? '' : ' · email non ancora confermata'}</span>
+        <button class="ghost small" data-act="usaEmail" data-e="${esc(u.email)}">Crea la sua pizzeria</button></div>`).join('')}</div></section>` : ''}`;
+}
+
+function vPizzeria(p) {
+  const s = stato(p);
+  return `<article class="panel adm-pz">
+    <div class="adm-top"><div><h3>${esc(p.nome)}</h3><span class="muted mono" style="font-size:12px">${esc(p.slug)}</span></div>
+      <span class="adm-pill ${s.c}">${esc(s.t)}</span></div>
+    <span class="muted" style="font-size:13px">${esc(s.d)}</span>
+    <div class="adm-info">
+      <span><span class="label">Titolare</span>${p.titolari.length ? p.titolari.map(esc).join(', ') : '—'}</span>
+      <span><span class="label">Ordini 30 giorni</span><span class="mono">${p.ordini_30}</span></span>
+      <span><span class="label">Ultimo ordine</span>${data(p.ultimo_ordine)}</span>
+    </div>
+    <div class="adm-azioni">
+      <span class="adm-prova"><input type="number" min="1" max="365" value="30" id="g-${p.id}" aria-label="Giorni di prova"><button class="ghost small" data-act="imposta" data-id="${p.id}" data-m="prova">Dai prova</button></span>
+      ${p.modo !== 'gratuito' ? `<button class="ghost small" data-act="imposta" data-id="${p.id}" data-m="gratuito">Gratuito</button>` : ''}
+      ${p.modo !== 'abbonamento' ? `<button class="ghost small" data-act="imposta" data-id="${p.id}" data-m="abbonamento">Deve pagare</button>` : ''}
+      ${p.modo !== 'bloccato' ? `<button class="ghost small adm-blocca" data-act="imposta" data-id="${p.id}" data-m="bloccato">Blocca</button>`
+        : `<button class="ghost small" data-act="imposta" data-id="${p.id}" data-m="abbonamento">Sblocca</button>`}
+      <a class="ghost small" href="./?p=${encodeURIComponent(p.slug)}" target="_blank" rel="noopener">Pagina ordini</a>
+    </div>
+    <div class="field"><label class="label" for="n-${p.id}">Note (le vedi solo tu)</label><input id="n-${p.id}" data-nota="${p.id}" value="${esc(p.note || '')}" maxlength="500" placeholder="es. paga in contanti, esclusiva San Cataldo fino a dicembre"></div>
+  </article>`;
+}
+
+function vNuova() {
+  return `<section class="set-sec"><h2 class="sec-h">Nuova pizzeria</h2>
+    <p class="muted">Il titolare deve prima creare il suo account nella pagina di gestione, con "Prima volta? Crea un account". Poi qui crei la sua pizzeria con l'email che ha usato. Parte con i formati, un forno e l'impasto classico; il resto lo imposta lui.</p>
+    <form id="nuova" class="adm-nuova">
+      <div class="field"><label class="label" for="nv-nome">Nome della pizzeria</label><input id="nv-nome" required maxlength="60" placeholder="Pizzeria Da Mario"></div>
+      <div class="field"><label class="label" for="nv-slug">Indirizzo nell'app</label><input id="nv-slug" required maxlength="40" pattern="[a-z0-9-]{2,40}" placeholder="da-mario"></div>
+      <div class="field"><label class="label" for="nv-email">Email del titolare</label><input id="nv-email" type="email" required list="nv-utenti" placeholder="mario@esempio.it">
+        <datalist id="nv-utenti">${inAttesa.map(u => `<option value="${esc(u.email)}">`).join('')}</datalist></div>
+      <div class="field"><label class="label" for="nv-giorni">Giorni di prova gratuita</label><input id="nv-giorni" type="number" min="0" max="365" value="30"></div>
+      <button class="primary" type="submit" ${busy ? 'disabled' : ''}>Crea pizzeria</button>
+    </form>
+    <p class="muted" style="font-size:13px">Con 0 giorni di prova la pizzeria resta in attesa finché non paga l'abbonamento o non le dai una prova.</p></section>`;
+}
+
+function render() {
+  $('#logo').innerHTML = pizzaSVG([{ nome: 'Basilico' }], { seme: 'logo' });
+  $('#tabs').innerHTML = utente ? `<a class="tab" href="gestione.html">Area pizzeria</a><button class="tab totem-btn" data-act="esci">Esci</button>` : '';
+  if (!utente) { $('#main').innerHTML = vLogin(); $('#auth-form').addEventListener('submit', accedi); return; }
+  if (!admin) { $('#main').innerHTML = `<div class="auth panel"><h1 class="page-h" style="font-size:26px">Accesso riservato</h1><p>Questo pannello è solo per chi ha creato l'app. Hai effettuato l'accesso come <b>${esc(utente.email)}</b>.</p><a class="ghost" href="gestione.html">Vai all'area pizzeria</a></div>`; return; }
+  const y = scrollY; $('#main').innerHTML = vPannello(); scrollTo(0, y);
+  $('#nuova').addEventListener('submit', crea);
+  $('#nv-nome').addEventListener('input', e => { const s = $('#nv-slug'); if (!s.dataset.toccato) s.value = slugDa(e.target.value); });
+  $('#nv-slug').addEventListener('input', e => { e.target.dataset.toccato = '1'; });
+}
+
+async function accedi(e) {
+  e.preventDefault(); busy = true; authMsg = ''; const email = $('#a-email').value.trim(), password = $('#a-pass').value; render();
+  const { error } = await sb.auth.signInWithPassword({ email, password }); busy = false;
+  if (error) { authMsg = /Invalid login/i.test(error.message) ? 'Email o password non corrette.' : error.message; render(); return; }
+  avvio();
+}
+async function crea(e) {
+  e.preventDefault();
+  const nome = $('#nv-nome').value.trim(), slug = $('#nv-slug').value.trim(), email = $('#nv-email').value.trim(), giorni = +$('#nv-giorni').value || 0;
+  busy = true;
+  const { data: r, error } = await sb.rpc('admin_crea_pizzeria', { p_nome: nome, p_slug: slug, p_email: email, p_giorni_prova: giorni });
+  busy = false;
+  if (error) { toast(msgErr(error), true); return; }
+  toast(`Creata: ${nome}`); await carica(); render();
+}
+
+const ACT = {
+  filtro: d => { filtro = d.v; render(); },
+  esci: async () => { await sb.auth.signOut(); utente = null; admin = false; render(); },
+  usaEmail: d => { const el = $('#nv-email'); el.value = d.e; el.scrollIntoView({ block: 'center' }); $('#nv-nome').focus(); },
+  imposta: async d => {
+    const giorni = d.m === 'prova' ? +($('#g-' + d.id)?.value || 0) : null;
+    const { error } = await sb.rpc('admin_imposta', { p_pizzeria: d.id, p_modo: d.m, p_giorni: giorni });
+    if (error) { toast(msgErr(error), true); return; }
+    toast({ prova: `Prova di ${giorni} giorni attivata`, gratuito: 'Ora è gratuita', abbonamento: 'Ora deve pagare l\'abbonamento', bloccato: 'Bloccata: non riceve più ordini' }[d.m]);
+    await carica(); render();
+  },
+};
+document.addEventListener('click', e => { const el = e.target.closest('[data-act]'); if (el) ACT[el.dataset.act]?.(el.dataset, el, e); });
+document.addEventListener('change', async e => {
+  const t = e.target; if (!t.dataset.nota) return;
+  const { error } = await sb.rpc('admin_imposta', { p_pizzeria: t.dataset.nota, p_modo: null, p_note: t.value });
+  if (error) toast(msgErr(error), true); else { toast('Nota salvata'); const p = pizzerie.find(x => x.id === t.dataset.nota); if (p) p.note = t.value; }
+});
+sb.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT') { utente = null; admin = false; render(); } });
+avvio();
+</script>
+</body>
+</html>

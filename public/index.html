@@ -119,6 +119,9 @@ async function carica() {
   const { data: p, error } = await sb.from('pizzerie').select('*').eq('slug', SLUG).maybeSingle();
   if (error || !p) { $('#main').innerHTML = `<div class="empty" style="margin-top:24px">${error ? esc(msgErr(error)) : 'Pizzeria non trovata. Controlla il link.'}</div>`; return; }
   P = p;
+  // abbonamento scaduto, prova finita o account bloccato: niente ordini online
+  const sa = await sb.rpc('servizio_attivo', { p_pizzeria: P.id });
+  P.sospesa = sa.data === false;
   if (TAV_COD && !TAVOLO) {
     const t = await sb.rpc('tavolo_info', { p_pizzeria: P.id, p_codice: TAV_COD });
     if (!t.data) { $('#brand').textContent = P.nome; $('#main').innerHTML = '<div class="empty" style="margin-top:24px">Questo tavolo non è attivo per gli ordini dal telefono. Chiedi pure al personale.</div>'; return; }
@@ -152,6 +155,8 @@ function render() {
   $('#logo').innerHTML = pizzaSVG([{ nome: 'Basilico' }], { seme: 'logo' });
   $('#modo').textContent = TAV_COD ? 'Ordina al tavolo · ' + TAVOLO : TOTEM ? 'Ordina qui' : consegnaAttiva() ? 'Asporto e consegna a domicilio' : 'Ordina da asporto';
   $('#tabs').innerHTML = TOTEM || TAV_COD ? '' : `<a class="tab" href="gestione.html?p=${encodeURIComponent(SLUG)}">Area pizzeria</a>`;
+  if (P.sospesa) { $('#main').innerHTML = `<div class="sospesa panel"><span style="font-size:42px" aria-hidden="true">🍕</span><h1 class="page-h" style="font-size:26px;margin:0">Ordini online non disponibili</h1>
+    <p class="muted" style="margin:0">${esc(P.nome)} al momento non accetta ordini da qui. Puoi ordinare chiamando o passando in pizzeria.</p></div>`; return; }
   $('#main').innerHTML = vOrdina();
   renderModal();
 }

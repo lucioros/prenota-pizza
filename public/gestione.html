@@ -27,7 +27,7 @@
 <script>
 let utente = null, P = null, view = 'coda', ordini = [], ritiratiOggi = 0, conferma = null, canale = null;
 let D = { formati: [], impasti: [], ingredienti: [], pizze: [], pi: [], stripe: null };
-let visti = null, stripeBusy = false;
+let visti = null, stripeBusy = false, ABB = null, IS_ADMIN = false, abbBusy = false;
 let clienti = [], topPers = [], filtroCli = 'tutti', cercaCli = '';
 let authMode = 'login', authMsg = '', authBusy = false;
 // ruolo: 'gestore' = titolare (vede tutto), 'banco' = tablet del banco (solo la coda)
@@ -47,8 +47,15 @@ async function avvio() {
   if (error) { toast(msgErr(error), true); return render(); }
   const r = ruoli.find(x => x.pizzerie.slug === SLUG) || ruoli[0];
   P = r ? r.pizzerie : null; RUOLO = r ? r.ruolo : null;
-  if (P) { await Promise.all([caricaOrdini(), caricaAddetti(), TITOLARE() ? caricaImpostazioni() : null]); ascolta(); }
+  if (P) { await Promise.all([caricaOrdini(), caricaAddetti(), TITOLARE() ? caricaImpostazioni() : null, caricaAbbonamento()]); ascolta(); }
+  sb.rpc('is_admin').then(r => { IS_ADMIN = !!r.data; if (IS_ADMIN) render(); });
   render();
+  const ab = params.get('abbonamento');
+  if (P && ab) {
+    history.replaceState(null, '', location.pathname + '?p=' + encodeURIComponent(P.slug));
+    if (ab === 'ok') { toast('Grazie! L\'abbonamento si attiva appena Stripe conferma il pagamento'); for (const ms of [3000, 8000]) setTimeout(async () => { await caricaAbbonamento(); render(); }, ms); }
+    else if (ab === 'annullato') toast('Pagamento dell\'abbonamento non completato', true);
+  }
   const st = params.get('stripe');
   if (P && st) {
     history.replaceState(null, '', location.pathname + '?p=' + encodeURIComponent(P.slug));
@@ -90,6 +97,39 @@ async function inviaAuth(e) {
     render(); $('#a-email').value = email; return;
   }
   authMsg = ''; avvio();
+}
+
+/* ---------- abbonamento all'app ---------- */
+async function caricaAbbonamento() {
+  const { data, error } = await sb.rpc('mio_abbonamento', { p_pizzeria: P.id });
+  ABB = error ? null : data;
+}
+const dataLunga = t => new Date(t).toLocaleDateString('it-IT', { day: 'numeric', month: 'long' });
+// Cosa dire al titolare (o al banco) sullo stato dell'abbonamento
+function statoAbb() {
+  const a = ABB; if (!a) return null;
+  const s = a.stripe_stato, gg = a.prova_fino ? Math.max(0, Math.ceil((new Date(a.prova_fino) - Date.now()) / DAY)) : 0;
+  if (a.modo === 'gratuito') return { c: 'ok', tit: 'Account attivo', txt: 'Il tuo account è attivo senza abbonamento.' };
+  if (a.modo === 'bloccato') return { c: 'ko', tit: 'Ordini online sospesi', txt: 'L\'account è stato sospeso da chi ti ha fornito l\'app: contattalo per riattivarlo.' };
+  if (a.modo === 'prova' && a.attivo) return { c: 'prova', tit: `Prova gratuita: ancora ${gg} ${gg === 1 ? 'giorno' : 'giorni'}`, txt: `Fino al ${dataLunga(a.prova_fino)}. Per continuare a ricevere ordini dopo la prova, attiva l'abbonamento.`, btn: ['checkout', 'Attiva l\'abbonamento'] };
+  if (a.modo === 'prova') return { c: 'ko', tit: 'La prova gratuita è finita', txt: 'Gli ordini online sono sospesi finché non attivi l\'abbonamento.', btn: ['checkout', 'Attiva l\'abbonamento'] };
+  if (a.modo === 'attesa') return { c: 'ko', tit: 'Account in attesa di attivazione', txt: 'I clienti non possono ancora ordinare. Attiva l\'abbonamento, oppure chiedi una prova gratuita a chi ti ha fornito l\'app. Intanto puoi preparare listino e impostazioni.', btn: ['checkout', 'Attiva l\'abbonamento'] };
+  if (s === 'active' || s === 'trialing') return { c: 'ok', tit: 'Abbonamento attivo', txt: a.prossimo_rinnovo ? `Prossimo rinnovo il ${dataLunga(a.prossimo_rinnovo)}.` : 'Il tuo abbonamento è attivo.', btn: ['portale', 'Carta e fatture'] };
+  if (s === 'past_due') return { c: 'ritardo', tit: 'Pagamento dell\'abbonamento non riuscito', txt: 'Stripe sta riprovando ad addebitarlo. Aggiorna la carta: se il pagamento non va a buon fine, gli ordini online si sospendono da soli.', btn: ['portale', 'Aggiorna la carta'] };
+  return { c: 'ko', tit: 'Ordini online sospesi', txt: s === 'canceled' ? 'L\'abbonamento è stato disdetto.' : 'L\'abbonamento non risulta pagato.', btn: ['checkout', 'Paga l\'abbonamento'] };
+}
+function vAbbBanner() {
+  const st = statoAbb(); if (!st || st.c === 'ok') return '';
+  return `<div class="abb-banner ${st.c === 'ritardo' ? 'prova' : st.c}"><div><b>${esc(st.tit)}</b><span class="muted" style="font-size:14px">${esc(TITOLARE() ? st.txt : st.txt.replace(/Attiva l'abbonamento|Aggiorna la carta/, 'Avvisa il titolare'))}</span></div>
+    ${TITOLARE() && st.btn ? `<button class="primary" data-act="abb" data-a="${st.btn[0]}" ${abbBusy ? 'disabled' : ''}>${abbBusy ? 'Attendi…' : esc(st.btn[1])}</button>` : ''}</div>`;
+}
+function vAbbonamento() {
+  const st = statoAbb();
+  if (!st) return `<section class="set-sec"><h2 class="sec-h">Abbonamento</h2><p class="muted">Non riesco a leggere lo stato dell'abbonamento. Ricarica la pagina.</p></section>`;
+  return `<section class="set-sec"><h2 class="sec-h">Abbonamento a Prenota la Pizza</h2>
+    <div class="abb-banner ${st.c === 'ok' ? '' : st.c === 'ritardo' ? 'prova' : st.c}"><div><b>${esc(st.tit)}</b><span class="muted" style="font-size:14px">${esc(st.txt)}</span></div>
+      ${st.btn ? `<button class="primary" data-act="abb" data-a="${st.btn[0]}" ${abbBusy ? 'disabled' : ''}>${abbBusy ? 'Attendi…' : esc(st.btn[1])}</button>` : ''}</div>
+    <p class="muted" style="font-size:13px">Il pagamento è mensile con carta, tramite Stripe. Da "Carta e fatture" cambi la carta, scarichi le ricevute o disdici. Se un rinnovo non va a buon fine, Stripe riprova per alcuni giorni; se non riesce, gli ordini online si sospendono da soli e ripartono appena paghi.</p></section>`;
 }
 
 /* ---------- pizzaioli ---------- */
@@ -277,7 +317,7 @@ const ingrDi = id => D.pi.filter(x => x.pizza_id === id).map(x => x.ingrediente_
 const nomeIngr = id => D.ingredienti.find(g => g.id === id)?.nome || '';
 
 const SCHEDE_IMP = [['generale', 'Pizzeria'], ['forno', 'Forni e formati'], ['persone', 'Pizzaioli e accessi'], ['sala', 'Sala e tavoli'], ['listino', 'Listino'], ['menu', 'Altro menu'], ['ingredienti', 'Ingredienti e impasti'],
-  ['consegna', 'Consegna a domicilio'], ['pagamenti', 'Pagamenti'], ['offerte', 'Fedeltà e offerte'], ['whatsapp', 'Messaggi WhatsApp']];
+  ['consegna', 'Consegna a domicilio'], ['pagamenti', 'Pagamenti'], ['abbonamento', 'Abbonamento'], ['offerte', 'Fedeltà e offerte'], ['whatsapp', 'Messaggi WhatsApp']];
 let impTab = lsGet('pz_imp_tab') || 'generale';
 function vImp() {
   const gen = (f, label, type = 'text', extra = '') => `<div class="field"><label class="label" for="p-${f}">${label}</label><input id="p-${f}" type="${type}" data-t="pizzerie" data-id="${P.id}" data-f="${f}" value="${esc(type === 'time' ? String(P[f]).slice(0, 5) : P[f])}" ${type === 'number' ? 'step="any" inputmode="decimal"' : ''} ${extra}></div>`;
@@ -361,6 +401,7 @@ function vImp() {
       <button class="ghost add" data-act="add" data-t="impasti">+ Aggiungi impasto</button></section>`,
     pagamenti: vPagamenti,
     consegna: vConsegna,
+    abbonamento: vAbbonamento,
     menu: vAltroMenu,
     offerte: () => vFedelta('offerte'),
     whatsapp: () => vFedelta('messaggi'),
@@ -679,13 +720,14 @@ function render() {
   $('#logo').innerHTML = pizzaSVG([{ nome: 'Basilico' }], { seme: 'logo' });
   if (P && !TITOLARE()) view = 'coda';
   $('#tabs').innerHTML = utente ? (P ? t('coda', 'Coda forno') + (TITOLARE() ? t('clienti', 'Clienti') + t('prod', 'Produttività') + t('imp', 'Impostazioni') : '') + `<a class="tab" href="./?p=${encodeURIComponent(P.slug)}" target="_blank" rel="noopener">Pagina ordini</a>` : '')
+    + (IS_ADMIN ? `<a class="tab" href="admin.html">Pannello creatore</a>` : '')
     + `<button class="tab totem-btn" data-act="esci">Esci</button>` : '';
   if (!utente) { $('#main').innerHTML = vLogin(); $('#auth-form').addEventListener('submit', inviaAuth); return; }
   if (!P) { $('#main').innerHTML = `<div class="auth panel"><h1 class="page-h" style="font-size:26px">Account non ancora abilitato</h1>
     <p>Hai effettuato l'accesso come <b>${esc(utente.email)}</b>, ma questo account non è ancora collegato a nessuna pizzeria.</p>
     <p class="muted">Chiedi di abilitarlo, poi ricarica la pagina.</p><button class="ghost" data-act="ricarica">Ricarica</button></div>`; return; }
   const y = scrollY;
-  $('#main').innerHTML = view === 'imp' ? vImp() : view === 'clienti' ? vClienti() : view === 'prod' ? vProd() : vCoda();
+  $('#main').innerHTML = vAbbBanner() + (view === 'imp' ? vImp() : view === 'clienti' ? vClienti() : view === 'prod' ? vProd() : vCoda());
   renderPin();
   if (view !== 'coda') scrollTo(0, y);
 }
@@ -831,6 +873,13 @@ const ACT = {
   fasciaAdd: async () => { P.fedelta.fasce.fasce = [...(P.fedelta.fasce.fasce || []), { da: '18:00', a: '19:00', perc: 10 }]; if (await salva('pizzerie', P.id, { fedelta: P.fedelta })) render(); },
   fasciaDel: async d => { P.fedelta.fasce.fasce.splice(+d.i, 1); if (await salva('pizzerie', P.id, { fedelta: P.fedelta })) render(); },
   authmode: () => { authMode = authMode === 'login' ? 'signup' : 'login'; authMsg = ''; render(); },
+  abb: async d => {
+    abbBusy = true; render();
+    const r = await invoca('abbonamento', { azione: d.a, pizzeria: P.id });
+    abbBusy = false;
+    if (r.error || !r.data?.url) { render(); toast(r.error || 'Non riesco ad aprire la pagina di pagamento', true); return; }
+    location.href = r.data.url;
+  },
   esci: async () => { if (canale) sb.removeChannel(canale); await sb.auth.signOut(); utente = null; P = null; render(); },
   ricarica: () => location.reload(),
   stato: async d => {

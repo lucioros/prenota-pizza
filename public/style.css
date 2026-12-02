@@ -434,3 +434,32 @@ button.link{border:0;background:none;padding:0;color:var(--accent);font:inherit;
 .tok.sel{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
 .tok.via{opacity:.3}
 .tok.fantasma{position:fixed;z-index:9999;pointer-events:none;box-shadow:0 8px 24px rgb(0 0 0 / .25);cursor:grabbing;background:var(--surface)}
+
+/* Pannello del creatore e abbonamento */
+.adm-kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.adm-kpi .panel{display:flex;flex-direction:column;gap:4px}
+.adm-kpi b{font-size:28px}
+.adm-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:12px}
+.adm-pz{display:flex;flex-direction:column;gap:10px;min-width:0}
+.adm-pz h3{margin:0;font-family:var(--f-display)}
+.adm-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.adm-pill{font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;white-space:nowrap;background:var(--sunk);color:var(--muted)}
+.adm-pill.ok{background:var(--ok-soft,#e0f0e4);color:var(--ok,#2e7b48)}
+.adm-pill.prova{background:var(--crust-soft,#fcebcf);color:#8a540c}
+.adm-pill.ritardo{background:var(--warn-soft,#fcebcf);color:var(--warn,#a5560b)}
+.adm-pill.ko{background:var(--accent-soft);color:var(--accent)}
+.adm-info{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;font-size:13px}
+.adm-info>span{display:flex;flex-direction:column;gap:2px;min-width:0;overflow-wrap:anywhere}
+.adm-azioni{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.adm-prova{display:inline-flex;gap:4px;align-items:center}
+.adm-prova input{width:64px;padding:6px 8px;border-radius:8px;border:1px solid var(--line);font:inherit;background:var(--surface);color:var(--ink)}
+.adm-blocca{color:var(--accent)}
+.adm-nuova{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;align-items:end}
+.adm-attesa{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
+.adm-attesa .panel{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.abb-banner{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;border-radius:var(--r);padding:12px 16px;margin:12px 0;border:1px solid var(--line);background:var(--sunk)}
+.abb-banner.ko{background:var(--accent-soft);border-color:var(--accent)}
+.abb-banner.prova{background:var(--crust-soft,#fcebcf)}
+.abb-banner b{display:block}
+.sospesa{max-width:520px;margin:40px auto;text-align:center;display:flex;flex-direction:column;gap:10px;align-items:center}
+@media (max-width:520px){.adm-info{grid-template-columns:1fr 1fr}}

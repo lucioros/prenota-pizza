@@ -1,0 +1,51 @@
+// Abbonamento mensile della pizzeria all'app: pagina di pagamento Stripe e area per gestire carta e fatture.
+// I soldi arrivano sul conto Stripe di chi ha creato l'app (non su quello della pizzeria).
+import { admin, CORS, json, SITE_URL, stripe } from '../_shared/comune.ts';
+
+const ATTIVI = ['active', 'trialing', 'past_due'];
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
+  if (req.method !== 'POST') return json({ error: 'Metodo non consentito' }, 405);
+  try {
+    const jwt = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+    const { data: u } = await admin.auth.getUser(jwt);
+    if (!u?.user) return json({ error: 'Accedi di nuovo' }, 401);
+    const { azione, pizzeria } = await req.json();
+    if (typeof pizzeria !== 'string' || !/^[0-9a-f-]{36}$/i.test(pizzeria)) return json({ error: 'Pizzeria non valida' }, 400);
+    const { data: st } = await admin.from('staff').select('ruolo').eq('pizzeria_id', pizzeria).eq('user_id', u.user.id).maybeSingle();
+    if (st?.ruolo !== 'gestore') return json({ error: 'Solo il titolare può gestire l\'abbonamento' }, 403);
+    const { data: a } = await admin.from('abbonamenti').select('*').eq('pizzeria_id', pizzeria).single();
+    const { data: pz } = await admin.from('pizzerie').select('nome, slug').eq('id', pizzeria).single();
+    if (!a || !pz) return json({ error: 'Pizzeria non trovata' }, 404);
+    if (a.modo === 'bloccato') return json({ error: 'L\'account è sospeso: contatta chi ti ha fornito l\'app' }, 403);
+    const torna = (esito: string) => `${SITE_URL}/gestione.html?p=${encodeURIComponent(pz.slug)}&abbonamento=${esito}`;
+
+    let customer = a.stripe_customer as string | null;
+    if (!customer) {
+      const c = await stripe('POST', '/v1/customers', { email: u.user.email, name: pz.nome, metadata: { pizzeria_id: pizzeria } });
+      customer = c.id as string;
+      await admin.from('abbonamenti').update({ stripe_customer: customer }).eq('pizzeria_id', pizzeria);
+    }
+    // area di Stripe per cambiare carta, vedere le fatture o disdire
+    if (azione === 'portale' || (azione === 'checkout' && ATTIVI.includes(a.stripe_stato))) {
+      const s = await stripe('POST', '/v1/billing_portal/sessions', { customer, return_url: torna('portale'), locale: 'it' });
+      return json({ url: s.url });
+    }
+    if (azione === 'checkout') {
+      const price = Deno.env.get('STRIPE_PRICE_ABBONAMENTO');
+      if (!price) return json({ error: 'L\'abbonamento online non è ancora configurato: contatta chi ti ha fornito l\'app' }, 409);
+      const s = await stripe('POST', '/v1/checkout/sessions', {
+        mode: 'subscription', customer, locale: 'it', client_reference_id: pizzeria,
+        line_items: { 0: { price, quantity: 1 } },
+        subscription_data: { metadata: { pizzeria_id: pizzeria } }, metadata: { pizzeria_id: pizzeria },
+        success_url: torna('ok'), cancel_url: torna('annullato'),
+      });
+      return json({ url: s.url });
+    }
+    return json({ error: 'Azione sconosciuta' }, 400);
+  } catch (e) {
+    console.error(e);
+    return json({ error: (e as Error).message || 'Errore' }, 500);
+  }
+});
