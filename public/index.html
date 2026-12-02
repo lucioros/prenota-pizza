@@ -32,7 +32,7 @@ const CHIAVE_ULTIMO = 'pz_ultimo_' + SLUG + (TAV_COD ? '_tavolo' : '');
 const SEGUI = params.get('segui');
 if (SEGUI && /^[0-9a-f-]{36}$/i.test(SEGUI)) lsSet(CHIAVE_ULTIMO, { id: SEGUI });
 let P = null, formati = [], impasti = [], ingr = [], pizze = [], categorie = [], prodotti = [];
-let cart = [], B = null, done = null, cliente = { nome: '', tel: '', quando: '' }, errore = '', inviando = false;
+let cart = [], B = null, done = null, cliente = { nome: '', cognome: '', tel: '', quando: '' }, errore = '', inviando = false;
 let pagScelta = 'online', ritorno = null;
 // fedeltà: scheda del cliente trovata dal telefono e scelte fatte nel carrello
 let scheda = null, schedaTel = '', fid = { salva: true, consenso: false, consensoToccato: false, codice: '', amico: params.get('invito') || '', usaPremio: false };
@@ -60,6 +60,7 @@ function perExtra() {
   if (TOTEM) x.totem = TOTEM_KEY;
   return x;
 }
+const nomeCompleto = () => [cliente.nome.trim(), TAV_COD ? '' : cliente.cognome.trim()].filter(Boolean).join(' ').replace(/\s+/g, ' ').slice(0, 60);
 const rossa = () => /pomodoro/i.test(P.descrizione_base || '');
 const tag = g => g ? `<span class="ing-tag"><span class="ic" aria-hidden="true">${icona(g)}</span> ${esc(g.nome.toLowerCase())}</span>` : '';
 const F = id => formati.find(f => f.id === id) || formati[0];
@@ -287,13 +288,19 @@ function giorniRitiro() {
   }
   return out;
 }
+// fasce bloccate dalla pizzeria per un giorno preciso
+function bloccato(t) {
+  const d = new Date(t), k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const hhmm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  return (P.blocchi || []).find(b => b.data === k && hhmm >= b.da && hhmm < b.a) || null;
+}
 function opzioniGiorno(gg) { return gg.map((g, i) => `<option value="${g.k}" ${(cliente.giorno || gg[0].k) === g.k ? 'selected' : ''}>${esc(g.lab)}</option>`).join(''); }
 function opzioniOra() {
   const gg = giorniRitiro(); if (!gg.length) return '';
   const g = gg.find(x => x.k === cliente.giorno) || gg[0];
   const primo = g === gg[0];
   let t = Math.ceil(g.da / (15 * MIN)) * 15 * MIN, out = primo ? `<option value="">${CONS() ? 'Prima possibile' : 'Appena pronta'}</option>` : '';
-  while (t <= g.close) { out += `<option value="${t}" ${String(t) === cliente.quando ? 'selected' : ''}>${ora(t)}</option>`; t += 15 * MIN; }
+  while (t <= g.close) { if (!bloccato(t)) out += `<option value="${t}" ${String(t) === cliente.quando ? 'selected' : ''}>${ora(t)}</option>`; t += 15 * MIN; }
   return out;
 }
 function vCarrello() {
@@ -318,7 +325,9 @@ function vCarrello() {
       ${cart.reduce((a, r) => a + r.qta, 0) > 1 ? '<button class="ghost small dc-btn" data-act="conto">👥 Dividi il conto</button>' : ''}`
       : `<p class="muted" style="margin:0">Ancora vuoto. Tocca una pizza per aggiungerla.</p>`}
     ${vModo()}
-    <div class="field"><label class="label" for="c-nome">${TAV_COD ? 'Nome (facoltativo)' : CONS() ? 'Nome sul citofono' : 'Nome per il ritiro'}</label><input id="c-nome" data-c="nome" value="${esc(cliente.nome)}" autocomplete="given-name" maxlength="60"></div>
+    ${TAV_COD ? `<div class="field"><label class="label" for="c-nome">Nome (facoltativo)</label><input id="c-nome" data-c="nome" value="${esc(cliente.nome)}" autocomplete="given-name" maxlength="60"></div>`
+      : `<div class="nome-cognome"><div class="field"><label class="label" for="c-nome">Nome</label><input id="c-nome" data-c="nome" value="${esc(cliente.nome)}" autocomplete="given-name" maxlength="29" required></div>
+      <div class="field"><label class="label" for="c-cognome">Cognome${CONS() ? ', come sul citofono' : ''}</label><input id="c-cognome" data-c="cognome" value="${esc(cliente.cognome)}" autocomplete="family-name" maxlength="30" required></div></div>`}
     ${TAV_COD ? '<p class="muted" style="margin:0;font-size:13px">Al tavolo non si raccolgono timbri e non valgono le offerte: sono personali, e un tavolo ordina per più persone.</p>' : ''}
     ${CONS() ? vIndirizzo() : ''}
     ${(TOTEM || TAV_COD) && !fedeltaAttiva() ? '' : `<div class="field"><label class="label" for="c-tel">${CONS() ? 'Telefono, per il rider' + (fedeltaAttiva() ? ' e per timbri e offerte' : '') : fedeltaAttiva() ? 'Telefono, per timbri e offerte (facoltativo)' : 'Telefono (facoltativo)'}</label><input id="c-tel" data-c="tel" type="tel" inputmode="tel" value="${esc(cliente.tel)}" autocomplete="tel" maxlength="30" placeholder="333 123 4567"></div>`}
@@ -590,6 +599,7 @@ function disegnaModal() {
   const m = $('#modal');
   if (ritorno) {
     m.innerHTML = `<div class="overlay"><div class="done" role="dialog" aria-label="Pagamento">
+      ${ritorno.attesa ? '' : '<button class="close pin-x" data-act="chiudiRitorno" aria-label="Chiudi">×</button>'}
       ${ritorno.attesa ? `<span class="label">Pagamento</span><span class="ora">Sto verificando il pagamento…</span><span class="muted">Ci vuole qualche secondo.</span>`
       : `<span class="label">Pagamento non completato</span><span class="ora">Ordine #${ritorno.numero} non confermato</span>
       <span class="muted">${esc(ritorno.msg || 'Non hai completato il pagamento. Puoi riprovare: il posto nel forno resta tenuto per qualche minuto.')}</span>
@@ -598,6 +608,7 @@ function disegnaModal() {
   }
   if (done) {
     m.innerHTML = `<div class="overlay"><div class="done" role="dialog" aria-label="Ordine confermato">
+      <button class="close pin-x" data-act="nuovo" aria-label="Chiudi">×</button>
       <span class="label">${TAV_COD ? 'Ordine inviato in cucina' : 'Ordine confermato'}</span><span class="num">${done.numero}</span>
       ${done.consegna && done.consegna_prevista ? `<span class="muted">Grazie${done.nome ? ' ' + esc(done.nome) : ''}, te la portiamo a casa tra le</span>
       <span class="ora" style="font-size:30px">${finestra(done.consegna_prevista)}${giorno(done.consegna_prevista) ? ' · ' + esc(giorno(done.consegna_prevista)) : ''}</span>`
@@ -639,6 +650,7 @@ function disegnaModal() {
     <div class="sheet-f">
       <div class="step"><button data-act="qta" data-d="-1" aria-label="Meno">−</button><span>${B.qta}</span><button data-act="qta" data-d="1" aria-label="Più">+</button></div>
       <span class="mono" style="font-size:18px">${eur(prezzo(B) * B.qta)}</span>
+      <button class="ghost" data-act="chiudi">Annulla</button>
       <button class="primary" data-act="aggiungi">Aggiungi all'ordine</button>
     </div></div></div>`;
 }
@@ -687,6 +699,7 @@ function vMulti() {
     <div class="sheet-f">
       <div class="step"><button data-act="qta" data-d="-1" aria-label="Meno">−</button><span>${B.qta}</span><button data-act="qta" data-d="1" aria-label="Più">+</button></div>
       <span class="mono" style="font-size:18px">${manca >= 0 ? '' : eur(prezzo(B) * B.qta)}</span>
+      <button class="ghost" data-act="chiudi">Annulla</button>
       <button class="primary" data-act="aggiungi">${manca >= 0 ? `Scegli il gusto ${manca + 1}` : 'Aggiungi all\'ordine'}</button>
     </div></div></div>`;
 }
@@ -890,7 +903,8 @@ const ACT = {
     cart.push(B); B = null; errore = ''; stimaRes = null; render(); aggiornaStima(); toast('Aggiunta all\'ordine'); },
   togli: d => { cart.splice(+d.i, 1); stimaRes = null; render(); aggiornaStima(); },
   conferma: async () => {
-    if (!TAV_COD && !cliente.nome.trim()) { errore = CONS() ? 'Scrivi il nome sul citofono.' : 'Scrivi un nome, così ti chiamiamo al ritiro.'; render(); $('#c-nome')?.focus(); return; }
+    if (!TAV_COD && !cliente.nome.trim()) { errore = 'Scrivi il tuo nome.'; render(); $('#c-nome')?.focus(); return; }
+    if (!TAV_COD && !cliente.cognome.trim()) { errore = 'Scrivi il tuo cognome.'; render(); $('#c-cognome')?.focus(); return; }
     if (CONS()) {
       const caps = (P.consegna.cap || []).filter(Boolean);
       const manca = indir.via.trim().length < 3 ? ['Scrivi via e numero civico.', '#c-via'] : caps.length && !caps.includes(indir.cap) ? ['Scegli il CAP.', '#c-cap']
@@ -899,7 +913,7 @@ const ACT = {
     }
     inviando = true; errore = ''; render();
     const online = pagaOnline();
-    const { data, error } = await sb.rpc('invia_ordine', { p_pizzeria: P.id, p_nome: cliente.nome.trim(), p_righe: perRpc(cart),
+    const { data, error } = await sb.rpc('invia_ordine', { p_pizzeria: P.id, p_nome: nomeCompleto(), p_righe: perRpc(cart),
       p_telefono: cliente.tel.trim() || null, p_canale: TOTEM ? 'totem' : 'web',
       p_preferito: cliente.quando ? new Date(+cliente.quando).toISOString() : null, p_pagamento: online ? 'online' : 'al_ritiro',
       p_extra: TAV_COD ? { tavolo: TAV_COD } : CONS() ? { ...perExtra(), indirizzo: indir } : perExtra() });
@@ -912,10 +926,10 @@ const ACT = {
       return;
     }
     inviando = false;
-    done = { ...data, nome: cliente.nome.trim() };
+    done = { ...data, nome: nomeCompleto() };
     if (!TOTEM) { ultimo = { id: data.id }; lsSet(CHIAVE_ULTIMO, ultimo); statoUltimo = null; ultimoAvviso = ''; }
     sb.rpc('stato_ordine', { p_ordine: data.id }).then(({ data: st }) => { if (st && done && done.id === data.id) { done.turno = st; const dt = $('#done-turno'); if (dt) dt.innerHTML = vTurno(st); } if (!TOTEM) controllaUltimo(); });
-    cart = []; cliente = { nome: TOTEM ? '' : cliente.nome, tel: TOTEM ? '' : cliente.tel, quando: '' }; stimaRes = null;
+    cart = []; cliente = { nome: TOTEM ? '' : cliente.nome, cognome: TOTEM ? '' : cliente.cognome, tel: TOTEM ? '' : cliente.tel, quando: '' }; stimaRes = null;
     fid = { ...fid, codice: '', amico: '', usaPremio: false, consensoToccato: false }; scheda = null; schedaTel = '';
     if (!TOTEM) cercaScheda();
     render();
@@ -963,7 +977,7 @@ document.addEventListener('change', e => {
   if (t.dataset.chk === 'salva') { $('#fid-info').innerHTML = vFid(); }
   aggiornaStima();
 });
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && DC) { DC = null; renderConto(); return; } if (e.key === 'Escape' && B) { B = null; renderModal(); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && DC) { DC = null; renderConto(); return; } if (e.key === 'Escape' && B) { B = null; renderModal(); return; } if (e.key === 'Escape' && done) ACT.nuovo?.({}, null, e); });
 // ogni 30 secondi aggiorna la stima (la coda cambia) e lo stato dell'ultimo ordine
 setInterval(() => { if (!P) return; aggiornaStima(); }, 30000);
 // il turno si controlla più spesso

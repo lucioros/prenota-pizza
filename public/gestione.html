@@ -24,6 +24,7 @@
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script src="common.js"></script>
 <script src="mfa.js"></script>
+<script src="stampa.js"></script>
 <script src="pizza-art.js"></script>
 <script>
 let utente = null, P = null, view = 'coda', ordini = [], ritiratiOggi = 0, conferma = null, canale = null;
@@ -190,7 +191,8 @@ function renderPin() {
          <button data-act="pinCanc" aria-label="Cancella">⌫</button><button data-act="pinNum" data-n="0">0</button>
          <button class="ok" data-act="pinOk" ${pinMod.pin.length >= 4 && !pinMod.busy ? '' : 'disabled'} aria-label="Conferma">✓</button></div>
        <button class="linkbtn" data-act="pinIndietro">Non sono io</button>`;
-  m.innerHTML = `<div class="overlay" data-act="pinFuori"><div class="done pin-box" role="dialog" aria-label="Chi inizia l'ordine">${corpo}
+  const annullaPin = `<button class="ghost" data-act="pinChiudi" style="margin-top:6px">Annulla</button>`;
+  m.innerHTML = `<div class="overlay" data-act="pinFuori"><div class="done pin-box" role="dialog" aria-label="Chi inizia l'ordine">${corpo}${annullaPin}
     <button class="close pin-x" data-act="pinChiudi" aria-label="Chiudi">×</button></div></div>`;
 }
 
@@ -317,6 +319,7 @@ function vCoda() {
       ${(o.sconti || []).length ? `<div class="sconti-t">${o.sconti.map(x => `<span>${esc(x.descrizione)} −${eur(x.importo)}</span>`).join('')}</div>` : ''}
       <div class="top"><span class="pill ${o.pagato ? 'pronto' : ''}">${o.pagato ? (cons ? 'Pagato con carta' : 'Pagato online') : tav ? 'Paga alla cassa' : 'Da pagare'}</span><span class="mono">${eur(o.totale)}</span></div>
       <div class="acts"><button class="primary" data-act="stato" data-id="${o.id}" data-s="${nx[0]}">${nx[1]}</button>
+        <button class="ghost" data-act="stampa" data-id="${o.id}" aria-label="Stampa l'ordine ${o.numero}">🖨 Stampa</button>
         <button class="ghost danger" data-act="annulla" data-id="${o.id}">${conferma === o.id ? 'Tocca di nuovo per annullare' : 'Annulla'}</button></div>
     </article>`;
   }).join('');
@@ -351,6 +354,22 @@ const nomeIngr = id => D.ingredienti.find(g => g.id === id)?.nome || '';
 const SCHEDE_IMP = [['generale', 'Pizzeria'], ['forno', 'Forni e formati'], ['persone', 'Pizzaioli e accessi'], ['sala', 'Sala e tavoli'], ['listino', 'Listino'], ['menu', 'Altro menu'], ['ingredienti', 'Ingredienti e impasti'],
   ['consegna', 'Consegna a domicilio'], ['pagamenti', 'Pagamenti'], ['abbonamento', 'Abbonamento'], ['offerte', 'Fedeltà e offerte'], ['whatsapp', 'Messaggi WhatsApp']];
 let impTab = lsGet('pz_imp_tab') || 'generale';
+// fasce orarie di un giorno preciso in cui non si accettano prenotazioni (asporto e consegna; il tavolo in sala resta aperto)
+function vBlocchi() {
+  const oggi = new Date(); const k = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const lista = (P.blocchi || []).slice().sort((a, b) => (a.data + a.da).localeCompare(b.data + b.da));
+  const passato = b => b.data < k(oggi);
+  const giorno = d => new Date(d + 'T12:00').toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  return `<section class="set-sec"><h2 class="sec-h">Prenotazioni bloccate</h2>
+    <p class="muted">Scegli un giorno e una fascia oraria in cui non vuoi ricevere prenotazioni, per esempio una sera con la sala piena. In quella fascia i clienti non possono scegliere il ritiro né la consegna. Chi ordina dal tavolo in sala può ordinare lo stesso.</p>
+    ${lista.length ? `<ul class="blocchi">${lista.map(b => `<li class="${passato(b) ? 'muted' : ''}"><span><b>${esc(giorno(b.data))}</b> · dalle <span class="mono">${esc(b.da)}</span> alle <span class="mono">${esc(b.a)}</span>${passato(b) ? ' · passato' : ''}</span>
+      <button class="ghost small" data-act="bloccoDel" data-d="${esc(b.data)}" data-da="${esc(b.da)}" aria-label="Togli il blocco del ${esc(giorno(b.data))}">Togli</button></li>`).join('')}</ul>` : '<p class="muted" style="font-size:13px">Nessuna fascia bloccata.</p>'}
+    <div class="acc-add blocco-add">
+      <label class="field"><span class="label">Giorno</span><input id="bl-data" type="date" min="${k(oggi)}" value="${k(oggi)}"></label>
+      <label class="field"><span class="label">Dalle</span><input id="bl-da" type="time" step="900" value="19:00"></label>
+      <label class="field"><span class="label">Alle</span><input id="bl-a" type="time" step="900" value="21:00"></label>
+      <button class="ghost" data-act="bloccoAdd">Blocca questa fascia</button></div></section>`;
+}
 function vImp() {
   const gen = (f, label, type = 'text', extra = '') => `<div class="field"><label class="label" for="p-${f}">${label}</label><input id="p-${f}" type="${type}" data-t="pizzerie" data-id="${P.id}" data-f="${f}" value="${esc(type === 'time' ? String(P[f]).slice(0, 5) : P[f])}" ${type === 'number' ? 'step="any" inputmode="decimal"' : ''} ${extra}></div>`;
   const cell = (t, row, f, type = 'text', extra = '') => type === 'checkbox'
@@ -376,6 +395,7 @@ function vImp() {
       <div class="field" style="margin-top:12px"><span class="label">Giorno di chiusura settimanale</span>
         <div class="chips">${['Dom', 'Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab'].map((g, i) => `<button class="chip" data-act="chiusoGiorno" data-g="${i}" aria-pressed="${(P.giorni_chiusura || []).includes(i)}">${g}</button>`).join('')}</div>
         <span class="muted" style="font-size:13px">Nei giorni selezionati i clienti non possono scegliere il ritiro.</span></div></section>
+      ${vBlocchi()}
       <section class="set-sec"><h2 class="sec-h">Link da condividere</h2>
       <p class="muted">Il primo va sui social, su Google e sui volantini. Il secondo si apre sul totem nel locale.</p>
       <div class="links"><div class="field"><span class="label">Ordini online</span><code class="sel">${esc(linkCliente)}</code></div>
@@ -620,7 +640,8 @@ function renderIngr() {
       <ul class="sost-l">${modIngr.fatte.map(s => `<li><b>${esc(nomeP(s.pizza_id))}</b>: ${s.tipo === 'tolta' ? 'tolta dal listino' : `sostituito con ${esc(D.ingredienti.find(x => x.id === s.sostituto_id)?.nome || 'un altro ingrediente')}`}</li>`).join('')}</ul>
       <div class="acts"><button class="primary" data-act="ripristina" ${modIngr.busy ? 'disabled' : ''}>Sì, rimetti com'erano</button><button class="ghost" data-act="ripristinaNo">No, lascia così</button></div>`;
   }
-  m.innerHTML = `<div class="overlay"><div class="done pin-box ingr-box" role="dialog" aria-label="Ingrediente">${corpo}</div></div>`;
+  m.innerHTML = `<div class="overlay"><div class="done pin-box ingr-box" role="dialog" aria-label="Ingrediente">${corpo}
+    <button class="close pin-x" data-act="${modIngr.tipo === 'tornato' ? 'ripristinaNo' : 'sostAnnulla'}" aria-label="Chiudi">×</button></div></div>`;
 }
 async function applicaFinito() {
   const g = modIngr.g, scelte = Object.entries(modIngr.scelte);
@@ -812,6 +833,19 @@ const ACT = {
     if (error) { pinMod.busy = false; pinMod.pin = ''; pinMod.err = msgErr(error); return renderPin(); }
     pinMod = null; await caricaOrdini(); render(); toast(`Ordine iniziato da ${data.nome}`);
   },
+  bloccoAdd: async () => {
+    const data = $('#bl-data').value, da = $('#bl-da').value, a = $('#bl-a').value;
+    if (!data || !da || !a) { toast('Scegli giorno e orari', true); return; }
+    if (a <= da) { toast('L\'orario di fine deve essere dopo quello di inizio', true); return; }
+    const altri = (P.blocchi || []).filter(b => b.data >= new Date().toISOString().slice(0, 10) || b.data === data);
+    if (altri.some(b => b.data === data && da < b.a && b.da < a)) { toast('Questa fascia si sovrappone a una già bloccata', true); return; }
+    const nuovo = [...altri, { data, da, a }];
+    if (await salva('pizzerie', P.id, { blocchi: nuovo })) { P.blocchi = nuovo; render(); toast('Fascia bloccata'); }
+  },
+  bloccoDel: async d => {
+    const nuovo = (P.blocchi || []).filter(b => !(b.data === d.d && b.da === d.da));
+    if (await salva('pizzerie', P.id, { blocchi: nuovo })) { P.blocchi = nuovo; render(); toast('Blocco tolto'); }
+  },
   chiusoGiorno: async d => {
     const g = +d.g, arr = P.giorni_chiusura || [];
     const nuovo = arr.includes(g) ? arr.filter(x => x !== g) : [...arr, g].sort();
@@ -922,6 +956,7 @@ const ACT = {
     if (r.error || !r.data?.url) { render(); toast(r.error || 'Non riesco ad aprire la pagina di pagamento', true); return; }
     location.href = r.data.url;
   },
+  stampa: d => { const o = ordini.find(x => x.id === d.id); if (o) stampaOrdine(o, P, { tavolo: o.tavolo_id ? nomeTavolo(o.tavolo_id) : '' }); },
   mfaInizia: async () => { try { mfaMsg = ''; mfaEn = await MFA.inizia(); render(); $('#mfa-nuovo')?.scrollIntoView({ block: 'center' }); } catch (e) { toast(msgErr(e), true); } },
   mfaAnnulla: () => { mfaEn = null; mfaMsg = ''; render(); },
   mfaOff: async (d, el) => {

@@ -470,3 +470,12 @@ button.link{border:0;background:none;padding:0;color:var(--accent);font:inherit;
 .mfa-passi li { line-height: 1.45; }
 .mfa-qr { display: block; margin: 10px 0 6px; width: 180px; height: 180px; background: #fff; padding: 8px; border-radius: 10px; border: 1px solid var(--line, #ddd); }
 .mfa-setup code { word-break: break-all; }
+.nome-cognome{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.blocchi{list-style:none;margin:0 0 10px;padding:0;display:grid;gap:6px}
+.blocchi li{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;border:1px solid var(--line,#ddd);border-radius:10px}
+.blocco-add{align-items:flex-end;flex-wrap:wrap}
+.blocco-add .field{margin:0}
+.done{position:relative}
+.blocco-add{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap}
+.blocco-add .field{display:flex;flex-direction:column;gap:4px;flex:0 1 auto}
+.blocco-add .field input{flex:none;height:auto;width:auto}
