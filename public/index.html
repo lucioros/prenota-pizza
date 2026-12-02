@@ -34,7 +34,7 @@ const SEGUI = params.get('segui');
 if (SEGUI && /^[0-9a-f-]{36}$/i.test(SEGUI)) lsSet(CHIAVE_ULTIMO, { id: SEGUI });
 let P = null, formati = [], impasti = [], ingr = [], pizze = [], categorie = [], prodotti = [];
 let cart = [], B = null, done = null, cliente = { nome: '', cognome: '', tel: '', quando: '' }, errore = '', inviando = false;
-let pagScelta = 'online', ritorno = null;
+let pagScelta = 'online', pagCons = 'carta', ritorno = null;
 // fedeltà: scheda del cliente trovata dal telefono e scelte fatte nel carrello
 let scheda = null, schedaTel = '', fid = { salva: true, consenso: false, consensoToccato: false, codice: '', amico: params.get('invito') || '', usaPremio: false };
 let stimaRes = null, stimaSeq = 0, ultimo = TOTEM ? null : (SEGUI ? { id: SEGUI } : lsGet(CHIAVE_ULTIMO)), statoUltimo = null, avvisi = false, ultimoAvviso = '';
@@ -46,7 +46,9 @@ const consegnaAttiva = () => !TOTEM && !TAV_COD && !!(P && P.consegna && P.conse
 let modo = 'ritiro', indir = (() => { const x = lsGet('pz_ind_' + SLUG); return x && typeof x === 'object' ? { via: '', cap: '', citofono: '', note: '', ...x } : { via: '', cap: '', citofono: '', note: '' }; })();
 const CONS = () => modo === 'consegna' && consegnaAttiva();
 const finestra = t => `${ora(t)} e le ${ora(+new Date(t) + 15 * MIN)}`;
-const pagaOnline = () => CONS() || modoPag() === 'obbligatorio' || (modoPag() === 'facoltativo' && pagScelta === 'online');
+// contanti alla consegna: solo per i clienti scelti dalla pizzeria, dal loro telefono riconosciuto
+const contantiOk = () => CONS() && !!(scheda && scheda.fiducia && scheda.contanti && schedaTel === cliente.tel);
+const pagaOnline = () => CONS() ? !(contantiOk() && pagCons === 'contanti') : modoPag() === 'obbligatorio' || (modoPag() === 'facoltativo' && pagScelta === 'online');
 // chiave segreta di questo telefono: dà accesso ai dati completi della tessera
 const DEV = (() => { let t = lsGet('pz_dev'); if (!t || String(t).length < 32) { t = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join(''); lsSet('pz_dev', t); } return t; })();
 const FED = () => P.fedelta || {};
@@ -342,7 +344,7 @@ function vCarrello() {
       <div class="field"><label class="label" for="c-giorno">${CONS() ? 'Giorno della consegna' : 'Giorno del ritiro'}</label><select id="c-giorno" data-c="giorno">${opzioniGiorno(gg)}</select></div>
       <div class="field"><label class="label" for="c-quando">Ora</label><select id="c-quando" data-c="quando">${opzioniOra()}</select></div></div>`
       : '<div class="stima err">Al momento non ci sono giorni disponibili per il ritiro.</div>'; })()}
-    ${vPagamento()}
+    <div id="pag-box">${vPagamento()}</div>
     <div id="stima">${vStima()}</div>
     ${errore ? `<span class="err-msg">${esc(errore)}</span>` : ''}
     <button class="primary" data-act="conferma" ${cart.length && !inviando ? '' : 'disabled'}>${inviando ? (pagaOnline() ? 'Ti porto al pagamento…' : 'Invio in corso…') : pagaOnline() ? 'Vai al pagamento' : TAV_COD ? 'Invia l\'ordine in cucina' : 'Conferma ordine'}</button>`;
@@ -480,6 +482,7 @@ function cercaScheda() {
     if (tel !== cliente.tel) return;
     scheda = data || { trovato: false }; schedaTel = tel; fid.usaPremio = false;
     const el = $('#fid-info'); if (el) el.innerHTML = vFid();
+    const pb = $('#pag-box'); if (pb) pb.innerHTML = vPagamento();
     aggiornaStima();
   }, 400);
 }
@@ -507,6 +510,10 @@ function vIndirizzo() {
   </div>`;
 }
 function vPagamento() {
+  if (CONS() && contantiOk()) return `<div class="field"><span class="label">Come vuoi pagare?</span><div class="seg">
+    <button class="opt" data-act="pagaCons" data-v="carta" aria-pressed="${pagCons === 'carta'}">Carta ora<small>carta o Apple/Google Pay</small></button>
+    <button class="opt" data-act="pagaCons" data-v="contanti" aria-pressed="${pagCons === 'contanti'}">Contanti<small>alla consegna</small></button></div>
+    ${pagCons === 'contanti' ? '<span class="muted" style="font-size:13px">Paghi al rider quando arriva. Se puoi, prepara l\'importo giusto.</span>' : ''}</div>`;
   if (CONS()) return `<div class="field"><span class="label">Pagamento</span><span class="muted" style="font-size:14px">La consegna si paga con carta al momento dell'ordine: carta di credito o debito, Apple Pay o Google Pay. Il rider non porta il resto.</span></div>`;
   const m = modoPag();
   if (m === 'no') return '';
@@ -616,7 +623,7 @@ function disegnaModal() {
       <span class="ora" style="font-size:30px">${finestra(done.consegna_prevista)}${giorno(done.consegna_prevista) ? ' · ' + esc(giorno(done.consegna_prevista)) : ''}</span>`
       : `<span class="muted">${TAV_COD ? `Grazie! Le pizze arrivano al ${esc(TAVOLO)} verso le` : `Grazie${done.nome ? ' ' + esc(done.nome) : ''}, passa a ritirare alle`}</span>
       <span class="ora">${ora(done.ritiro)}${giorno(done.ritiro) ? ' · ' + esc(giorno(done.ritiro)) : ''}</span>`}
-      <span class="muted">${done.pagato ? (done.consegna ? 'Pagato con carta' : 'Pagato online') : TAV_COD ? 'Da pagare alla cassa' : 'Totale da pagare al ritiro'}: <span class="mono">${eur(done.totale)}</span></span>
+      <span class="muted">${done.pagato ? (done.consegna ? 'Pagato con carta' : 'Pagato online') : TAV_COD ? 'Da pagare alla cassa' : done.consegna ? 'Da pagare in contanti al rider' : 'Totale da pagare al ritiro'}: <span class="mono">${eur(done.totale)}</span></span>
       <div class="track" id="done-turno">${done.turno ? vTurno(done.turno) : '<span class="muted">Controllo il turno…</span>'}</div>
       ${TOTEM ? `<div class="segui"><span class="qr">${qrSVG(`${location.origin}${location.pathname}?p=${encodeURIComponent(SLUG)}&segui=${done.id}`)}</span>
         <span class="muted" style="font-size:14px">Inquadra con il telefono per seguire il tuo turno mentre aspetti</span></div>` : ''}
@@ -868,6 +875,7 @@ async function gestisciRitorno() {
 }
 const ACT = {
   paga: d => { pagScelta = d.v; render(); },
+  pagaCons: d => { pagCons = d.v; render(); aggiornaStima(); },
   premio: () => { fid.usaPremio = !fid.usaPremio; $('#fid-info').innerHTML = vFid(); aggiornaStima(); },
   tua: d => {
     const t = (scheda.pizze || [])[+d.i]; if (!t) return;

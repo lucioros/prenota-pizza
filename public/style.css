@@ -505,3 +505,4 @@ header[hidden]{display:none}
 .cli-ord ul{list-style:none;margin:4px 0 0;padding:0;font-size:14px}.cli-ord li{display:flex;justify-content:space-between;gap:10px;padding:2px 0}
 @media (max-width:560px){.hero{grid-template-columns:minmax(0,1fr) 72px;gap:12px}.hero .page-h{font-size:24px;line-height:1.15}}
 @media (min-width:561px){.hero .page-h{font-size:clamp(26px,2.3vw,32px)}}
+.cli-opz{display:flex;gap:10px;align-items:flex-start;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--sunk);cursor:pointer}.cli-opz input{margin-top:3px;width:18px;height:18px}.cli-opz span{display:flex;flex-direction:column;gap:2px;font-size:14px}

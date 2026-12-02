@@ -70,7 +70,7 @@ function htmlScontrino(o, pz, extra) {
     <hr>${o.righe_ordine.map(voceScontrino).join('')}<hr>
     ${sconti}${o.consegna ? `<div class="riga"><span>Consegna</span><span>${+o.costo_consegna ? eurS(o.costo_consegna) : 'gratis'}</span></div>` : ''}
     <div class="riga tot"><span>TOTALE</span><span>${eurS(o.totale)}</span></div>
-    <div class="c big" style="margin-top:2mm">${o.pagato ? 'PAGATO CON CARTA' : 'DA PAGARE'}</div>
+    <div class="c big" style="margin-top:2mm">${o.pagato ? 'PAGATO CON CARTA' : o.consegna ? 'CONTANTI AL RIDER' : 'DA PAGARE'}</div>
     <hr><div class="c nota">Stampato il ${new Date().toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}<br>Non è un documento fiscale</div>
   </body></html>`;
 }
