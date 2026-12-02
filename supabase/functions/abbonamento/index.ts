@@ -26,8 +26,18 @@ Deno.serve(async (req) => {
       customer = c.id as string;
       await admin.from('abbonamenti').update({ stripe_customer: customer }).eq('pizzeria_id', pizzeria);
     }
+    // abbonamento non pagato: si paga la fattura scaduta e lo stesso abbonamento riparte (Stripe avvisa il webhook, l'app si riattiva)
+    if ((azione === 'paga' || azione === 'checkout') && a.stripe_subscription && ['past_due', 'unpaid', 'incomplete'].includes(a.stripe_stato)) {
+      const sub = await stripe('GET', `/v1/subscriptions/${a.stripe_subscription}`, { expand: { 0: 'latest_invoice' } });
+      const inv = sub.latest_invoice;
+      if (inv && inv.status === 'open' && inv.hosted_invoice_url) return json({ url: inv.hosted_invoice_url });
+      if (azione === 'paga') {
+        const s = await stripe('POST', '/v1/billing_portal/sessions', { customer, return_url: torna('portale'), locale: 'it' });
+        return json({ url: s.url });
+      }
+    }
     // area di Stripe per cambiare carta, vedere le fatture o disdire
-    if (azione === 'portale' || (azione === 'checkout' && ATTIVI.includes(a.stripe_stato))) {
+    if (azione === 'portale' || azione === 'paga' || (azione === 'checkout' && ATTIVI.includes(a.stripe_stato))) {
       const s = await stripe('POST', '/v1/billing_portal/sessions', { customer, return_url: torna('portale'), locale: 'it' });
       return json({ url: s.url });
     }
