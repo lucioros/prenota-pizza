@@ -17,6 +17,7 @@ hr { border: 0; border-top: 1px dashed #000; margin: 2mm 0; }
 .testa { font-weight: 800; text-transform: uppercase; text-decoration: underline; }
 .var { padding-left: 4mm; font-weight: 500; }
 .parte { padding-left: 2mm; }
+.var-i { font-weight: 500; }
 .tot { font-size: 16px; font-weight: 800; }
 .nota { font-weight: 500; font-size: 11.5px; }
 `;
@@ -40,8 +41,16 @@ function voceScontrino(r) {
   const tf = tipoFormato(r.formato_nome), fNome = esc(minusc(r.formato_nome || 'normale'));
   if (r.tipo === 'multi') {
     const n = (r.gusti || []).length || 1, fr = '1/' + n;
-    return `<div class="voce">${q ? `<div>${q}</div>` : ''}${r.gusti.map(g => `<div class="parte">${fr} Pizza ${fNome} <b>${esc(g.nome)}</b>${varianti(g.aggiunte, g.tolti) ? `<div class="var">${esc(varianti(g.aggiunte, g.tolti))}</div>` : ''}</div>`).join('')}
-      ${imp}<div class="riga"><span></span><span>${prezzo}</span></div></div>`;
+    const conPrezzi = r.gusti.every(g => g.prezzo != null);
+    // famiglia (e formati grandi): "PIZZA FAMIGLIA" in testa, poi ogni gusto con il suo prezzo
+    // normale: "1/2 Pizza normale Margherita" come prima
+    const testa = tf === 'grande' ? `<div class="testa">${q}Pizza ${fNome}</div>` : q ? `<div>${q}</div>` : '';
+    const vv = g => varianti(g.aggiunte, g.tolti);
+    const gusto = g => tf === 'grande'
+      ? `<div class="riga parte"><span>${fr} <b>${esc(g.nome)}</b>${vv(g) ? ` <span class="var-i">${esc(vv(g))}</span>` : ''}</span>${conPrezzi ? `<span>${eurS(g.prezzo * r.quantita)}</span>` : ''}</div>`
+      : `<div class="parte"><div class="riga"><span>${fr} Pizza ${fNome} <b>${esc(g.nome)}</b></span>${conPrezzi ? `<span>${eurS(g.prezzo * r.quantita)}</span>` : ''}</div>${vv(g) ? `<div class="var">${esc(vv(g))}</div>` : ''}</div>`;
+    return `<div class="voce">${testa}${r.gusti.map(gusto).join('')}${imp}
+      ${conPrezzi ? (r.quantita > 1 ? `<div class="riga"><span class="var">totale</span><span>${prezzo}</span></div>` : '') : `<div class="riga"><span></span><span>${prezzo}</span></div>`}</div>`;
   }
   const nome = r.tipo === 'pers' ? 'Pizza personalizzata' : r.nome;
   const vv = r.tipo === 'pers' ? ((r.aggiunte || []).length ? 'con ' + r.aggiunte.map(x => minusc(x.nome)).join(', ') : 'solo base') : varianti(r.aggiunte, r.tolti);
