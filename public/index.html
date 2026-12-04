@@ -72,6 +72,14 @@ const IM = id => impasti.find(i => i.id === id);
 const G = id => ingr.find(g => g.id === id);
 const PZ = id => pizze.find(p => p.id === id);
 const PR = id => prodotti.find(p => p.id === id);
+// allergeni di una riga: base + impasto + ingredienti effettivi (null = la pizzeria non li mostra ancora)
+function allergeniDi(r) {
+  if (!P.allergeni_ok) return null;
+  const s = new Set(r.tipo === 'prodotto' ? (PR(r.prodotto)?.allergeni || [])
+    : [...(P.allergeni_base || []), ...(IM(r.impasto)?.allergeni || []), ...ingrRiga(r).flatMap(g => g.allergeni || [])]);
+  return nomiAllergeni([...s]);
+}
+const vAllergeni = (a, sempre) => a == null || (!a.length && !sempre) ? '' : `<span class="allerg">${a.length ? `<b>Allergeni:</b> ${esc(a.join(', '))}` : 'Nessuno dei 14 allergeni principali'}</span>`;
 const CM = id => categorie.find(c => c.id === id);
 
 // Prezzo mostrato al cliente: lo stesso calcolo lo rifà il database quando conferma
@@ -190,7 +198,7 @@ function vAltroMenu() {
     return `<h2 class="sec-h">${c.icona ? `<span aria-hidden="true">${esc(c.icona)}</span> ` : ''}${esc(c.nome)}</h2>
       <div class="prod-list">${ps.map(p => {
         const n = cart.filter(r => r.tipo === 'prodotto' && r.prodotto === p.id).reduce((a, r) => a + r.qta, 0);
-        return `<div class="prod ${p.disponibile ? '' : 'finito'}"><div class="prod-t"><b>${esc(p.nome)}</b>${p.descrizione ? `<span class="muted">${esc(p.descrizione)}</span>` : ''}</div>
+        return `<div class="prod ${p.disponibile ? '' : 'finito'}"><div class="prod-t"><b>${esc(p.nome)}</b>${p.descrizione ? `<span class="muted">${esc(p.descrizione)}</span>` : ''}${vAllergeni(allergeniDi({ tipo: 'prodotto', prodotto: p.id }))}</div>
           <span class="price">${eur(p.prezzo)}</span>
           ${p.disponibile ? `<button class="ghost prod-add" data-act="prodAdd" data-p="${p.id}" aria-label="Aggiungi ${esc(p.nome)}">${n ? `<span class="mono">${n}</span> +` : '+ Aggiungi'}</button>` : '<span class="badge">Finito</span>'}</div>`;
       }).join('')}</div>`;
@@ -198,12 +206,14 @@ function vAltroMenu() {
 }
 function vOrdina() {
   const fam = formati.find(f => f.posti > 1);
+  const imp0 = impasti.find(i => i.disponibile)?.id;
   const lista = pizze.map(p => {
     const manca = p.ingr.some(id => !G(id)?.disponibile);
     return `<button class="pz" data-act="apri" data-tipo="listino" data-p="${p.id}" ${manca ? 'disabled' : ''}>
       ${pizzaSVG(p.ingr.map(G), { seme: p.id, rossa: rossa(), titolo: p.nome })}
       <h3>${esc(p.nome)}</h3>
       <span class="ing">${p.ingr.length ? p.ingr.map(id => tag(G(id))).join('') : `<span class="muted">${esc(P.descrizione_base)}</span>`}</span>
+      ${vAllergeni(allergeniDi({ tipo: 'listino', pizza: p.id, impasto: imp0, tolti: [], aggiunte: [] }))}
       <span class="row">${manca ? '<span class="badge">Non disponibile oggi</span>' : `<span class="price">${eur(p.prezzo)}</span>`}
       ${!manca && fam ? `<span class="muted mono" style="font-size:12px">${esc(fam.nome)} ${eur(prezzoPizza(p, fam))}</span>` : ''}</span>
     </button>`;
@@ -229,6 +239,7 @@ function vOrdina() {
       <h2 class="sec-h">Il listino</h2>
       <div class="cards">${lista || '<div class="empty">Il listino è vuoto.</div>'}</div>
       ${vAltroMenu()}
+      ${P.allergeni_ok ? `<p class="nota-all muted">Gli allergeni indicati sono i 14 previsti dal Reg. UE 1169/2011 e cambiano con impasto, aggiunte e ingredienti tolti. In pizzeria si lavorano tutti gli ingredienti del menu, quindi possono esserci tracce. Se hai un'allergia o un'intolleranza, avvisa la pizzeria prima di ordinare.</p>` : ''}
     </section>
     <aside class="cart"><div id="track">${vUltimo()}</div>${vCarrello()}</aside>
   </div>`;
@@ -673,7 +684,7 @@ function disegnaModal() {
   }).join('');
   m.innerHTML = `<div class="overlay" data-act="fuori"><div class="sheet" role="dialog" aria-label="Componi la pizza">
     <div class="sheet-h"><span class="anteprima" id="anteprima">${pizzaSVG(ingrRiga(B), { seme: pz ? pz.id : 'pers', rossa: rossa(), titolo: 'Anteprima' })}</span><div class="tit"><span class="label">${pz ? 'Dal listino' : 'Crea la tua pizza'}</span><h2>${esc(pz ? pz.nome : 'La tua pizza')}</h2><span class="prezzo-live mono" aria-live="polite">${eur(prezzo(B))}${B.qta > 1 ? ` × ${B.qta}` : ''}</span>
-      <span class="muted">${esc(P.descrizione_base)}${pz && pz.ingr.length ? ', ' + pz.ingr.map(id => esc(G(id)?.nome)).join(', ').toLowerCase() : ''}</span></div>
+      <span class="muted">${esc(P.descrizione_base)}${pz && pz.ingr.length ? ', ' + pz.ingr.map(id => esc(G(id)?.nome)).join(', ').toLowerCase() : ''}</span>${vAllergeni(allergeniDi(B), true)}</div>
       <button class="close" data-act="chiudi" aria-label="Chiudi">×</button></div>
     <div class="sheet-b">
       <div class="grp"><span class="label">Formato</span><div class="seg">${fOpt}</div></div>
@@ -718,7 +729,7 @@ function vMulti() {
   const manca = B.gusti.findIndex(x => !x.pizza);
   return `<div class="overlay" data-act="fuori"><div class="sheet" role="dialog" aria-label="Pizza a più gusti">
     <div class="sheet-h"><span class="anteprima" id="anteprima">${disegno(B, { seme: 'gusti' + B.gusti.map(x => x.pizza).join(''), rossa: rossa(), titolo: 'Anteprima' })}</span><div class="tit"><span class="label">Più gusti in una pizza</span><h2>${esc(manca < 0 ? nomeRiga(B) : `${n} gusti in una ${f.nome.toLowerCase()}`)}</h2><span class="prezzo-live mono" aria-live="polite">${manca >= 0 ? '—' : eur(prezzo(B)) + (B.qta > 1 ? ` × ${B.qta}` : '')}</span>
-      <span class="muted">${P.prezzo_gusti === 'media' ? 'Il prezzo è la media dei gusti scelti.' : 'Il prezzo è quello del gusto più caro.'} Le aggiunte di un gusto si pagano per la sua parte di pizza.</span></div>
+      <span class="muted">${P.prezzo_gusti === 'media' ? 'Il prezzo è la media dei gusti scelti.' : 'Il prezzo è quello del gusto più caro.'} Le aggiunte di un gusto si pagano per la sua parte di pizza.</span>${vAllergeni(allergeniDi(B), manca < 0)}</div>
       <button class="close" data-act="chiudi" aria-label="Chiudi">×</button></div>
     <div class="sheet-b">
       <div class="grp"><span class="label">Formato</span><div class="seg">${fOpt}</div>

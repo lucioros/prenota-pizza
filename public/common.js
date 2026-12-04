@@ -6,6 +6,9 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
 const MIN = 60000, DAY = 86400000;
 const CATS = ['Formaggi', 'Salumi', 'Verdure', 'Pesce', 'Extra'];
+// I 14 allergeni da comunicare al cliente (Reg. UE 1169/2011), nell'ordine dell'allegato II
+const ALLERGENI = [['glutine', 'Glutine', '🌾'], ['crostacei', 'Crostacei', '🦐'], ['uova', 'Uova', '🥚'], ['pesce', 'Pesce', '🐟'], ['arachidi', 'Arachidi', '🥜'], ['soia', 'Soia', '🫘'], ['latte', 'Latte', '🥛'], ['frutta_guscio', 'Frutta a guscio', '🌰'], ['sedano', 'Sedano', '🥬'], ['senape', 'Senape', '🌼'], ['sesamo', 'Sesamo', '🫓'], ['solfiti', 'Solfiti', '🍷'], ['lupini', 'Lupini', '🫛'], ['molluschi', 'Molluschi', '🦪']];
+const nomiAllergeni = arr => ALLERGENI.filter(a => (arr || []).includes(a[0])).map(a => a[1]);
 const $ = s => document.querySelector(s);
 const eur = n => (+n || 0).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' });
 const r2 = n => Math.round(n * 100) / 100;

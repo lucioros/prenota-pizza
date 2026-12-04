@@ -511,3 +511,17 @@ header[hidden]{display:none}
 .line .gusto-r{font-weight:600;padding-left:8px}
 .line .var-r{font-weight:400;font-size:13px;color:var(--muted)}
 .line .sub-r{border-top:1px dotted var(--line);padding-top:3px;margin-top:2px;font-size:13px;font-weight:600}
+
+/* allergeni */
+.allerg{display:block;font-size:12px;line-height:1.35;color:var(--muted);text-align:left}
+.allerg b{font-weight:600;color:var(--ink)}
+.nota-all{font-size:12px;line-height:1.45;margin:18px 0 0;max-width:68ch}
+.all-btn{background:var(--sunk);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font:inherit;font-size:13px;color:var(--ink);text-align:left;cursor:pointer;min-width:110px;max-width:220px;white-space:normal}
+.all-btn:hover{border-color:var(--muted)}
+.all-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 14px;margin:4px 0;text-align:left}
+.all-grid .check{font-size:14px}
+.avviso-all{display:flex;flex-direction:column;gap:8px;align-items:flex-start;background:var(--warn-soft);color:var(--ink);border:1px solid var(--warn);border-radius:12px;padding:14px 16px;margin-bottom:18px}
+.avviso-all b{color:var(--warn)}
+@media (max-width:420px){.all-grid{grid-template-columns:1fr}}
+.pz{grid-template-areas:"img nome" "img ing" "img all" "img row"}
+.pz .allerg{grid-area:all}
