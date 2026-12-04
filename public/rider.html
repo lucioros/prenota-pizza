@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Consegne · Prenota la Pizza</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="rider-p">
+<header><div class="wrap"><div class="brand"><div class="brand-txt"><span class="label" id="modo">Consegne</span><b id="brand">…</b></div></div><span class="mono" id="orologio"></span></div></header>
+<main class="wrap" id="main"><div class="empty" style="margin-top:24px">Carico le consegne…</div></main>
+<div id="modal"></div>
+<div id="toast" class="toast" hidden></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="common.js"></script>
+<script>
+// Pagina del rider: si apre con il link segreto ?r=CODICE, senza password e senza app
+const COD = params.get('r') || '';
+let L = null, errore = '', busy = false, scelta = null, nota = '';
+const STATO = { ricevuto: ['In attesa', 'muted'], preparazione: ['In forno', 'warn'], pronto: ['Pronta: puoi partire', 'ok'], in_consegna: ['In viaggio', 'hot'] };
+async function carica() {
+  if (!/^[0-9a-f]{24}$/.test(COD)) { errore = 'Link non valido: chiedi in pizzeria il link della tua pagina.'; return render(); }
+  const { data, error } = await sb.rpc('rider_lista', { p_codice: COD });
+  if (error) { errore = msgErr(error); L = null; } else { errore = ''; L = data; }
+  render();
+}
+const mappa = i => 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent([i.via, i.cap].filter(Boolean).join(', '));
+function vConsegna(o) {
+  const i = o.indirizzo || {}, [st, cl] = STATO[o.stato] || ['', ''];
+  const azioni = o.stato === 'pronto' ? `<button class="primary" data-act="az" data-a="parto" data-id="${o.id}">🛵 Parto</button>`
+    : o.stato === 'in_consegna' ? (o.pagato ? `<button class="primary" data-act="az" data-a="consegnato" data-id="${o.id}">✓ Consegnata</button>`
+      : `<button class="primary" data-act="az" data-a="consegnato" data-inc="contanti" data-id="${o.id}">✓ Pagato in contanti</button><button class="primary" data-act="az" data-a="consegnato" data-inc="pos" data-id="${o.id}">✓ Pagato con POS</button>`)
+      + `<button class="ghost" data-act="fallita" data-id="${o.id}">Non riuscita</button>`
+    : '<span class="muted" style="font-size:13px">Aspetta che sia pronta: la pagina si aggiorna da sola.</span>';
+  return `<article class="panel cons ${o.stato}">
+    <div class="cons-h"><span class="n">#${o.numero}</span><span class="pill ${cl}">${st}</span><span class="mono">${o.prevista ? 'dal cliente ' + ora(o.prevista) : ''}</span></div>
+    <div class="cons-ind"><b>${esc(i.via || '')}</b>${i.cap ? `<span>${esc(i.cap)}</span>` : ''}${i.citofono ? `<span>Citofono: <b>${esc(i.citofono)}</b></span>` : ''}${i.note ? `<span class="muted">${esc(i.note)}</span>` : ''}</div>
+    <div class="cons-cli"><span>${esc(o.nome)}</span>${o.telefono ? `<a class="tel" href="tel:${esc(String(o.telefono).replace(/[^+\d]/g, ''))}">📞 ${esc(o.telefono)}</a>` : ''}</div>
+    <ul class="cons-r">${(o.righe || []).map(r => `<li>${esc(r)}</li>`).join('')}</ul>
+    <div class="cons-pag ${o.pagato ? 'ok' : ''}">${o.pagato ? 'Già pagata con carta' : `Da incassare <b class="mono">${eur(o.totale)}</b>`}</div>
+    <div class="cons-a"><a class="ghost btn-link" href="${mappa(i)}" target="_blank" rel="noopener">🧭 Navigatore</a>${azioni}
+      ${o.stato !== 'in_consegna' ? `<button class="linkbtn" data-act="az" data-a="lascia" data-id="${o.id}">Lasciala a un altro</button>` : ''}</div>
+  </article>`;
+}
+function render() {
+  $('#orologio').textContent = ora(Date.now());
+  if (errore && !L) { $('#main').innerHTML = `<div class="empty" style="margin-top:24px">${esc(errore)}</div>`; return; }
+  if (!L) return;
+  $('#brand').textContent = L.pizzeria; $('#modo').textContent = 'Consegne di ' + L.rider;
+  const g = L.oggi || {};
+  $('#main').innerHTML = `<div class="rider-oggi"><span><b class="mono">${g.consegne || 0}</b> consegne oggi</span><span>Contanti da versare <b class="mono">${eur(g.contanti)}</b></span>${+g.pos ? `<span>POS <b class="mono">${eur(g.pos)}</b></span>` : ''}</div>
+    ${errore ? `<span class="err-msg">${esc(errore)}</span>` : ''}
+    <h2 class="sec-h">Le tue consegne</h2>
+    ${L.mie.length ? L.mie.map(vConsegna).join('') : '<div class="empty">Nessuna consegna assegnata a te.</div>'}
+    ${L.libere.length ? `<h2 class="sec-h">Da prendere</h2>${L.libere.map(o => `<div class="panel libera"><div><b>#${o.numero} · ${esc(o.via || '')}</b><span class="muted">${esc(o.cap || '')} · ${o.stato === 'pronto' ? 'pronta' : 'esce dal forno alle ' + ora(o.partenza)}${o.prevista ? ' · dal cliente ' + ora(o.prevista) : ''}</span></div>
+      <button class="ghost" data-act="az" data-a="prendi" data-id="${o.id}">Prendo io</button></div>`).join('')}` : ''}
+    <p class="muted" style="font-size:12px">Questa pagina si aggiorna da sola ogni 15 secondi. Non dare il link a nessuno: è la tua chiave.</p>`;
+  const m = $('#modal');
+  m.innerHTML = scelta ? `<div class="overlay"><div class="done" role="dialog" aria-label="Consegna non riuscita"><span class="label">Consegna #${scelta.numero}</span><h2 class="pin-h">Cosa è successo?</h2>
+    <div class="field"><label class="label" for="nota">Motivo</label><input id="nota" maxlength="200" value="${esc(nota)}" placeholder="Nessuno al citofono, indirizzo sbagliato…"></div>
+    <div class="acts"><button class="primary" data-act="fallitaOk">Segna non riuscita</button><button class="ghost" data-act="fallitaNo">Annulla</button></div>
+    <span class="muted" style="font-size:13px">Chiama prima il cliente e la pizzeria. Riporta le pizze in pizzeria.</span></div></div>` : '';
+}
+const ACT = {
+  az: async d => {
+    if (busy) return; busy = true;
+    const { error } = await sb.rpc('rider_azione', { p_codice: COD, p_ordine: d.id, p_azione: d.a, p_incasso: d.inc || null });
+    busy = false;
+    if (error) { toast(msgErr(error), true); return carica(); }
+    toast({ parto: 'Buon viaggio!', consegnato: 'Consegna fatta', prendi: 'È tua', lascia: 'Lasciata' }[d.a] || 'Fatto');
+    carica();
+  },
+  fallita: d => { scelta = L.mie.find(o => o.id === d.id); nota = ''; render(); $('#nota')?.focus(); },
+  fallitaNo: () => { scelta = null; render(); },
+  fallitaOk: async () => {
+    nota = $('#nota').value;
+    const { error } = await sb.rpc('rider_azione', { p_codice: COD, p_ordine: scelta.id, p_azione: 'non_riuscita', p_nota: nota });
+    if (error) return toast(msgErr(error), true);
+    scelta = null; toast('Segnata: avvisa la pizzeria'); carica();
+  },
+};
+document.addEventListener('click', e => { const el = e.target.closest('[data-act]'); if (el) ACT[el.dataset.act]?.(el.dataset, el, e); });
+setInterval(() => { if (!busy && !scelta) carica(); }, 15000);
+carica();
+</script>
+</body>
+</html>

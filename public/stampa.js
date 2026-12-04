@@ -21,6 +21,12 @@ hr { border: 0; border-top: 1px dashed #000; margin: 2mm 0; }
 .sub { border-top: 1px dotted #000; margin-top: 1mm; padding-top: 1mm; }
 .tot { font-size: 16px; font-weight: 800; }
 .nota { font-weight: 500; font-size: 11.5px; }
+.copia { font-size: 18px; font-weight: 800; border: 2px solid #000; padding: 1mm; margin-bottom: 2mm; }
+.pagina { break-after: page; page-break-after: always; }
+.pagina:last-child { break-after: auto; page-break-after: auto; }
+.com { font-size: 15px; line-height: 1.35; }
+.com .var { font-size: 13.5px; }
+.rep { font-size: 20px; font-weight: 800; text-transform: uppercase; }
 `;
 
 const eurS = n => '€ ' + (Math.round((+n || 0) * 100) / 100).toFixed(2).replace('.', ',');
@@ -56,12 +62,43 @@ function voceScontrino(r) {
     ${vv ? `<div class="var">${esc(vv)}</div>` : ''}${imp}</div>`;
 }
 
+const tipoOrdine = (o, extra) => o.consegna ? 'CONSEGNA A DOMICILIO' : o.canale === 'tavolo' ? 'AL TAVOLO' + (extra?.tavolo ? ' · ' + extra.tavolo : '')
+  : o.canale === 'totem' ? 'ASPORTO · TOTEM' : o.canale === 'telefono' ? 'ASPORTO · TELEFONO' : o.canale === 'banco' ? 'ASPORTO · BANCO' : 'ASPORTO';
+const oraBreve = t => new Date(t).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+
+// riga della comanda: niente prezzi, varianti ben leggibili
+function voceComanda(r) {
+  const q = r.quantita + '× ', imp = r.impasto_nome && !/classic/i.test(r.impasto_nome) ? `<div class="var">impasto ${esc(minusc(r.impasto_nome))}</div>` : '';
+  if (r.tipo === 'prodotto') return `<div class="voce com"><b>${q}${esc(r.nome)}</b></div>`;
+  const tf = tipoFormato(r.formato_nome), fNome = esc(minusc(r.formato_nome || 'normale'));
+  if (r.tipo === 'multi') {
+    const n = (r.gusti || []).length || 1;
+    return `<div class="voce com"><div class="testa">${q}Pizza ${fNome}</div>${r.gusti.map(g => `<div class="parte">1/${n} <b>${esc(g.nome)}</b>${varianti(g.aggiunte, g.tolti) ? `<div class="var">${esc(varianti(g.aggiunte, g.tolti))}</div>` : ''}</div>`).join('')}${imp}</div>`;
+  }
+  const nome = r.tipo === 'pers' ? 'Pizza personalizzata' : r.nome;
+  const vv = r.tipo === 'pers' ? ((r.aggiunte || []).length ? 'con ' + r.aggiunte.map(x => minusc(x.nome)).join(', ') : 'solo base') : varianti(r.aggiunte, r.tolti);
+  return `<div class="voce com">${tf === 'grande' ? `<div class="testa">Pizza ${fNome}</div>` : ''}<b>${q}${tf === 'baby' ? esc(r.formato_nome) + ' ' : ''}${esc(nome)}</b>${vv ? `<div class="var">${esc(vv)}</div>` : ''}${imp}</div>`;
+}
+// comande per reparto: le pizze al forno, ogni altro reparto con le sue righe
+function comande(o, extra) {
+  const rep = extra?.reparti || [], gruppi = [];
+  const pizze = o.righe_ordine.filter(r => r.tipo !== 'prodotto');
+  if (pizze.length) gruppi.push({ nome: 'Forno', icona: '', righe: pizze, quando: 'Ritiro ' + oraBreve(o.ritiro) });
+  for (const p of rep) { const rr = o.righe_ordine.filter(r => r.reparto_id === p.id); if (rr.length) gruppi.push({ nome: p.nome, icona: p.icona || '', righe: rr, quando: 'Pronto per le ' + oraBreve(o.ritiro) }); }
+  const altri = o.righe_ordine.filter(r => r.tipo === 'prodotto' && !rep.some(p => p.id === r.reparto_id));
+  if (altri.length) gruppi.push({ nome: 'Banco', icona: '', righe: altri, quando: 'Con l\'ordine' });
+  return gruppi.map(g => `<div class="pagina">${extra?.copia ? '<div class="c copia">*** COPIA ***</div>' : ''}
+    <div class="c"><div class="rep">${esc(g.nome)}</div><div class="num">#${o.numero}</div><div>${tipoOrdine(o, extra)}</div><div class="big">${esc(g.quando)}</div></div><hr>
+    <div class="big">${esc(o.nome_cliente || '')}</div><hr>${g.righe.map(voceComanda).join('')}</div>`).join('');
+}
+
 function htmlScontrino(o, pz, extra) {
   const quando = new Date(o.ritiro).toLocaleString('it-IT', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   const ind = o.indirizzo || {}, tav = o.canale === 'tavolo';
-  const tipo = o.consegna ? 'CONSEGNA A DOMICILIO' : tav ? 'AL TAVOLO' + (extra?.tavolo ? ' · ' + extra.tavolo : '') : o.canale === 'totem' ? 'ASPORTO · TOTEM' : o.canale === 'telefono' ? 'ASPORTO · TELEFONO' : o.canale === 'banco' ? 'ASPORTO · BANCO' : 'ASPORTO';
+  const tipo = tipoOrdine(o, extra);
   const sconti = (o.sconti || []).map(x => `<div class="riga"><span>${esc(x.descrizione)}</span><span>−${eurS(x.importo)}</span></div>`).join('');
-  return `<!doctype html><html lang="it"><head><meta charset="utf-8"><title>Ordine ${o.numero}</title><style>${STAMPA_CSS}</style></head><body>
+  const cosa = extra?.cosa || 'scontrino';
+  const scontrino = `<div class="pagina">${extra?.copia ? '<div class="c copia">*** COPIA ***</div>' : ''}
     <div class="c"><h1>${esc(pz.nome)}</h1><div class="num">#${o.numero}</div><div class="big">${tipo}</div>
       <div>${o.consegna ? 'Partenza' : tav ? 'Ordinato' : 'Ritiro'}: ${esc(quando)}</div></div><hr>
     <div class="big">${esc(o.nome_cliente || '')}</div>
@@ -70,8 +107,10 @@ function htmlScontrino(o, pz, extra) {
     <hr>${o.righe_ordine.map(voceScontrino).join('')}<hr>
     ${sconti}${o.consegna ? `<div class="riga"><span>Consegna</span><span>${+o.costo_consegna ? eurS(o.costo_consegna) : 'gratis'}</span></div>` : ''}
     <div class="riga tot"><span>TOTALE</span><span>${eurS(o.totale)}</span></div>
-    <div class="c big" style="margin-top:2mm">${o.pagato ? 'PAGATO CON CARTA' : o.consegna ? 'CONTANTI AL RIDER' : 'DA PAGARE'}</div>
-    <hr><div class="c nota">Stampato il ${new Date().toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}<br>Non è un documento fiscale</div>
+    <div class="c big" style="margin-top:2mm">${o.pagato ? 'PAGATO CON CARTA' : o.incasso === 'contanti' ? 'PAGATO IN CONTANTI' : o.incasso === 'pos' ? 'PAGATO CON POS' : o.consegna ? 'DA PAGARE AL RIDER' : 'DA PAGARE'}</div>
+    <hr><div class="c nota">Stampato il ${new Date().toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}<br>Non è un documento fiscale</div></div>`;
+  return `<!doctype html><html lang="it"><head><meta charset="utf-8"><title>Ordine ${o.numero}</title><style>${STAMPA_CSS}</style></head><body>
+    ${cosa !== 'comande' ? scontrino : ''}${cosa !== 'scontrino' ? comande(o, extra) : ''}
   </body></html>`;
 }
 

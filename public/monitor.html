@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="it" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Monitor reparto · Prenota la Pizza</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="monitor-p">
+<div class="mon-top"><div><span class="mon-rep" id="rep">…</span><span class="muted" id="pz"></span></div>
+  <div class="mon-dx"><button class="ghost small" id="suono" data-act="suono">🔔 Attiva il suono</button><span class="mono mon-ora" id="orologio"></span></div></div>
+<main id="main" class="mon-main"><div class="empty">Carico…</div></main>
+<div id="toast" class="toast" hidden></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="common.js"></script>
+<script>
+// Monitor di un reparto (friggitoria, bar...): si apre con il link segreto ?m=CODICE su un tablet in postazione
+const COD = params.get('m') || '';
+let M = null, errore = '', visti = null, suonoOk = false, ac = null;
+async function carica() {
+  if (!/^[0-9a-f]{24}$/.test(COD)) { errore = 'Link non valido: aprilo di nuovo dall\'area pizzeria, Impostazioni → Altro menu.'; return render(); }
+  const { data, error } = await sb.rpc('monitor_reparto', { p_codice: COD });
+  if (error) { errore = msgErr(error); return render(); }
+  errore = ''; M = data;
+  const ids = new Set(M.ordini.map(o => o.id));
+  if (visti && [...ids].some(id => !visti.has(id))) suona();
+  visti = ids;
+  render();
+}
+function suona() { if (!suonoOk) return; try { ac = ac || new AudioContext(); for (const [t, f] of [[0, 880], [.18, 1175]]) { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = f; g.gain.value = .2; o.connect(g).connect(ac.destination); o.start(ac.currentTime + t); o.stop(ac.currentTime + t + .15); } } catch (e) { } }
+function render() {
+  $('#orologio').textContent = ora(Date.now());
+  if (errore && !M) { $('#main').innerHTML = `<div class="empty">${esc(errore)}</div>`; return; }
+  if (!M) return;
+  $('#rep').textContent = `${M.icona ? M.icona + ' ' : ''}${M.reparto}`; $('#pz').textContent = M.pizzeria;
+  const now = Date.now();
+  const card = o => {
+    const tutte = o.righe.every(r => r.pronto), min = Math.round((new Date(o.inizio) - now) / MIN);
+    const quando = tutte ? '<span class="mon-q ok">Fatto ✓</span>' : min > 0 ? `<span class="mon-q">Inizia alle ${ora(o.inizio)} <small>tra ${min} min</small></span>`
+      : min >= -2 ? '<span class="mon-q ora">Inizia ora</span>' : `<span class="mon-q tardi">In ritardo di ${-min} min</span>`;
+    const dove = o.consegna ? '🛵 Domicilio' : o.tavolo ? '🍽️ ' + esc(o.tavolo) : o.canale === 'telefono' ? '📞 Asporto' : '🥡 Asporto';
+    return `<article class="mon-card ${tutte ? 'fatto' : min <= 0 ? 'urg' : ''}">
+      <div class="mon-h"><span class="mon-n">#${o.numero}</span><span>${dove}</span></div>
+      <div class="mon-c">${esc(o.nome)}${o.uscita_pizze ? ` · pizze fuori alle <b class="mono">${ora(o.uscita_pizze)}</b>` : ` · ritiro <b class="mono">${ora(o.ritiro)}</b>`}</div>
+      ${quando}
+      <div class="mon-r">${o.righe.map(r => `<button class="mon-riga ${r.pronto ? 'ok' : ''}" data-act="riga" data-id="${r.id}" data-v="${r.pronto ? '' : '1'}">${r.pronto ? '✓ ' : ''}${esc(r.testo)}</button>`).join('')}</div>
+    </article>`;
+  };
+  $('#main').innerHTML = (errore ? `<div class="avviso">${esc(errore)}</div>` : '') + (M.ordini.length ? `<div class="mon-grid">${M.ordini.map(card).join('')}</div>`
+    : `<div class="empty mon-vuoto">Niente da preparare.<br><span class="muted">Gli ordini compaiono qui appena arrivano, con l'ora in cui iniziarli.</span></div>`);
+}
+const ACT = {
+  riga: async d => {
+    const el = document.querySelector(`[data-id="${d.id}"]`); if (el) el.disabled = true;
+    const { error } = await sb.rpc('monitor_segna', { p_codice: COD, p_riga: d.id, p_pronto: d.v === '1' });
+    if (error) toast(msgErr(error), true);
+    carica();
+  },
+  suono: () => { suonoOk = !suonoOk; $('#suono').textContent = suonoOk ? '🔔 Suono attivo' : '🔔 Attiva il suono'; if (suonoOk) { ac = ac || new AudioContext(); suona(); } },
+};
+document.addEventListener('click', e => { const el = e.target.closest('[data-act]'); if (el) ACT[el.dataset.act]?.(el.dataset, el, e); });
+// lo schermo resta acceso finché il monitor è aperto
+async function sveglio() { try { if ('wakeLock' in navigator && document.visibilityState === 'visible') await navigator.wakeLock.request('screen'); } catch (e) { } }
+document.addEventListener('visibilitychange', sveglio); sveglio();
+setInterval(carica, 8000); setInterval(render, 30000);
+carica();
+</script>
+</body>
+</html>
