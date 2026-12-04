@@ -525,3 +525,8 @@ header[hidden]{display:none}
 @media (max-width:420px){.all-grid{grid-template-columns:1fr}}
 .pz{grid-template-areas:"img nome" "img ing" "img all" "img row"}
 .pz .allerg{grid-area:all}
+
+/* ordine dal banco */
+.btn-link{display:inline-flex;justify-content:center;align-items:center;text-decoration:none;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px 16px}
+.btn-nuovo{display:inline-flex;align-items:center;text-decoration:none;border-radius:10px;padding:10px 16px;font-weight:600}
+.coda-bar h1{flex:1 1 auto}

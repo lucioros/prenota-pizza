@@ -59,7 +59,7 @@ function voceScontrino(r) {
 function htmlScontrino(o, pz, extra) {
   const quando = new Date(o.ritiro).toLocaleString('it-IT', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   const ind = o.indirizzo || {}, tav = o.canale === 'tavolo';
-  const tipo = o.consegna ? 'CONSEGNA A DOMICILIO' : tav ? 'AL TAVOLO' + (extra?.tavolo ? ' · ' + extra.tavolo : '') : o.canale === 'totem' ? 'ASPORTO · TOTEM' : 'ASPORTO';
+  const tipo = o.consegna ? 'CONSEGNA A DOMICILIO' : tav ? 'AL TAVOLO' + (extra?.tavolo ? ' · ' + extra.tavolo : '') : o.canale === 'totem' ? 'ASPORTO · TOTEM' : o.canale === 'telefono' ? 'ASPORTO · TELEFONO' : o.canale === 'banco' ? 'ASPORTO · BANCO' : 'ASPORTO';
   const sconti = (o.sconti || []).map(x => `<div class="riga"><span>${esc(x.descrizione)}</span><span>−${eurS(x.importo)}</span></div>`).join('');
   return `<!doctype html><html lang="it"><head><meta charset="utf-8"><title>Ordine ${o.numero}</title><style>${STAMPA_CSS}</style></head><body>
     <div class="c"><h1>${esc(pz.nome)}</h1><div class="num">#${o.numero}</div><div class="big">${tipo}</div>

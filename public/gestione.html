@@ -300,7 +300,7 @@ function vCoda() {
       <div class="top"><span class="n">#${o.numero}</span><span class="pill ${o.stato}">${nomi[o.stato]}</span></div>
       ${forni.length > 1 && fornoDi(o).length ? `<span class="chi forno-t">🔥 ${esc(fornoDi(o).join(' + '))}</span>` : ''}
       ${o.preparato_da ? `<span class="chi">👨‍🍳 ${esc(nomeAddetto(o.preparato_da) || 'pizzaiolo')} · dalle ${ora(o.iniziato_il)}</span>` : ''}
-      <div class="top"><span><b>${esc(o.nome_cliente)}</b> <span class="muted" style="font-size:12px">${tav ? 'in sala' : o.canale === 'totem' ? 'totem' : 'online'}</span>${o.telefono ? `<br><span class="muted mono" style="font-size:12px">${esc(o.telefono)}</span>` : ''}</span>
+      <div class="top"><span><b>${esc(o.nome_cliente)}</b> <span class="muted" style="font-size:12px">${tav ? 'in sala' : ({ totem: 'totem', telefono: '📞 telefono', banco: '🧾 banco' })[o.canale] || 'online'}</span>${o.telefono ? `<br><span class="muted mono" style="font-size:12px">${esc(o.telefono)}</span>` : ''}</span>
         <span class="rit">${cons ? '<span class="muted" style="font-size:11px;font-family:var(--f-body)">parte</span> ' : ''}${ora(o.ritiro)}<br><span class="muted" style="font-size:12px;font-family:var(--f-body)">${mins > 0 ? 'tra ' + mins + ' min' : mins === 0 ? 'adesso' : 'da ' + (-mins) + ' min'}</span></span></div>
       ${cons ? `<div class="ind-t"><b>${esc(ind.via || '')}${ind.cap ? ' · ' + esc(ind.cap) : ''}</b>${ind.citofono ? `<span>Citofono: ${esc(ind.citofono)}</span>` : ''}${ind.note ? `<span class="muted">${esc(ind.note)}</span>` : ''}
         <span class="muted">Dal cliente verso le <span class="mono">${o.consegna_prevista ? ora(o.consegna_prevista) : '—'}</span>${+o.costo_consegna ? ` · consegna ${eur(o.costo_consegna)}` : ' · consegna gratis'}</span>
@@ -318,12 +318,13 @@ function vCoda() {
     </article>`;
   }).join('');
   return `<div class="coda-bar"><h1 class="page-h">Coda forno</h1>
+      <a class="primary btn-nuovo" href="./?p=${encodeURIComponent(P.slug)}&banco=1">+ Nuovo ordine</a>
       <button class="ghost" data-act="ritardo">Siamo in ritardo: +5 min</button></div>
     <div class="coda-forni">${pannelliForni}${pannelloRider}
       <div class="panel tl-p"><span class="label">${attivi.length > 1 ? 'Tutti i forni' : 'Forno'}, prossimi 60 minuti</span><div class="tl">${bars}</div><div class="tl-x">${lab}</div></div>
     </div>
     <span class="label">${ordini.length} ${ordini.length === 1 ? "ordine" : "ordini"} da preparare${ritiratiOggi ? ` · ${ritiratiOggi} ritirati oggi` : ''}</span>
-    ${ordini.length ? `<div class="tickets">${tk}</div>` : `<div class="empty" style="margin-top:14px">Nessun ordine in coda. I nuovi ordini da app e totem compaiono qui da soli.</div>`}`;
+    ${ordini.length ? `<div class="tickets">${tk}</div>` : `<div class="empty" style="margin-top:14px">Nessun ordine in coda. I nuovi ordini da app e totem compaiono qui da soli; quelli al telefono inseriscili con + Nuovo ordine.</div>`}`;
 }
 
 /* ---------- impostazioni ---------- */
@@ -742,7 +743,7 @@ function vCliDett(c) {
     <table class="cli-t"><thead><tr><th>Prodotto</th><th class="r">Quantità</th><th class="r">Importo</th></tr></thead><tbody>
       ${top.map(([k, x]) => `<tr><td>${esc(k)}</td><td class="mono r">${x.q}</td><td class="mono r">${eur(x.e)}</td></tr>`).join('')}</tbody></table>
     <h3 class="cli-h">Ordine per ordine</h3>
-    ${ord.map(o => `<div class="cli-ord"><div class="cli-ord-h"><b>#${o.numero}</b><span class="muted">${quando(o.creato_il)} · ${o.consegna ? 'a domicilio' : o.canale === 'tavolo' ? 'al tavolo' : o.canale === 'totem' ? 'totem' : 'asporto'}</span><b class="mono">${eur(o.totale)}</b></div>
+    ${ord.map(o => `<div class="cli-ord"><div class="cli-ord-h"><b>#${o.numero}</b><span class="muted">${quando(o.creato_il)} · ${o.consegna ? 'a domicilio' : o.canale === 'tavolo' ? 'al tavolo' : ({ totem: 'totem', telefono: 'telefono', banco: 'banco' })[o.canale] || 'asporto'}</span><b class="mono">${eur(o.totale)}</b></div>
       <ul>${o.righe_ordine.map(r => `<li><span>${r.quantita}× ${esc(descRiga(r))}</span><span class="mono">${eur((+r.prezzo_unitario || 0) * r.quantita)}</span></li>`).join('')}</ul></div>`).join('')}
     ${ord.length >= 100 ? '<p class="muted" style="font-size:13px">Sono mostrati gli ultimi 100 ordini.</p>' : ''}</div>`;
 }
