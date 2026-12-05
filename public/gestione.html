@@ -446,8 +446,10 @@ function vImp() {
   const ingr = D.ingredienti.map(g => `<tr><td><select class="ic-sel" data-null data-t="ingredienti" data-id="${g.id}" data-f="icona" aria-label="icona di ${esc(g.nome)}">
       <option value="" ${g.icona ? '' : 'selected'}>${aspetto({ ...g, icona: null }).e} auto</option>${ICONE_SCELTA.map(e => `<option ${g.icona === e ? 'selected' : ''}>${e}</option>`).join('')}</select></td>${cell('ingredienti', g, 'nome')}<td><select id="ingredienti-${g.id}-categoria" data-t="ingredienti" data-id="${g.id}" data-f="categoria" aria-label="categoria">${cats.map(c => `<option ${c === g.categoria ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></td>${cellAll('ingredienti', g)}${cell('ingredienti', g, 'prezzo', 'number')}${cell('ingredienti', g, 'disponibile', 'checkbox')}${del('ingredienti', g)}</tr>`).join('');
   const fListino = D.formati.filter(f => f.attivo).length ? D.formati.filter(f => f.attivo) : D.formati;
-  const cellaPrezzo = (k, id, v, f) => `<td><input type="number" step="any" inputmode="decimal" min="0" data-prezzo="${k}" data-id="${id}" data-f="${f.id}" value="${v}" aria-label="prezzo ${esc(f.nome)}" style="min-width:76px"></td>`;
-  const pizze = D.pizze.map(p => { const ii = ingrDi(p.id); return `<tr><td style="width:56px"><span class="pz-mini">${pizzaSVG(ii.map(id => D.ingredienti.find(g => g.id === id)), { seme: p.id, rossa: /pomodoro/i.test(P.descrizione_base || ''), titolo: p.nome })}</span></td>${cell('pizze', p, 'nome')}${fListino.map(f => cellaPrezzo('pz', p.id, prezzoDi(p.prezzi, p.prezzo, f), f)).join('')}
+  const cellaPrezzo = (k, id, v, f) => `<td><input type="number" step="any" inputmode="decimal" min="0" data-prezzo="${k}" data-id="${id}" data-f="${f.id}" value="${v}" placeholder="non si fa" aria-label="prezzo ${esc(f.nome)}" style="min-width:76px"></td>`;
+  // una pizza con il listino scritto: il formato lasciato vuoto non si fa
+  const prezzoCella = (p, f) => p.prezzi && Object.keys(p.prezzi).length && p.prezzi[f.id] == null ? '' : prezzoDi(p.prezzi, p.prezzo, f);
+  const pizze = D.pizze.map(p => { const ii = ingrDi(p.id); return `<tr><td style="width:56px"><span class="pz-mini">${pizzaSVG(ii.map(id => D.ingredienti.find(g => g.id === id)), { seme: p.id, rossa: /pomodoro/i.test(P.descrizione_base || ''), titolo: p.nome })}</span></td>${cell('pizze', p, 'nome')}${fListino.map(f => cellaPrezzo('pz', p.id, prezzoCella(p, f), f)).join('')}
     <td style="min-width:240px"><span class="pi-list" style="font-size:13px">${ii.map(id => esc(nomeIngr(id))).join(', ') || '<span class="muted">Solo base</span>'}</span>
       <details><summary>Modifica ingredienti</summary><div class="chips">${D.ingredienti.map(g => `<button class="chip" data-act="pizIngr" data-p="${p.id}" data-g="${g.id}" aria-pressed="${ii.includes(g.id)}"><span class="ic" aria-hidden="true">${icona(g)}</span>${esc(g.nome)}</button>`).join('')}</div></details></td>
     ${cell('pizze', p, 'attiva', 'checkbox')}${del('pizze', p)}</tr>`; }).join('');
@@ -493,7 +495,7 @@ function vImp() {
       <p class="muted" style="font-size:13px">Gusti: ogni pizza ha almeno un gusto. Qui scegli fino a quanti gusti il cliente può metterne in una pizza di quel formato: con 1 resta intera, con 2 è metà e metà, con 4 il cliente sceglie da 1 a 4 gusti. Il supplemento più gusti si aggiunge al prezzo quando il cliente sceglie 2 o più gusti, e il cliente lo vede prima di ordinare.</p>
       <button class="ghost add" data-act="add" data-t="formati">+ Aggiungi formato</button></section>`,
     listino: () => `<section class="set-sec"><h2 class="sec-h">Pizze del listino</h2>
-      <p class="muted">Il prezzo di ogni pizza in ciascun formato. Il cliente vede il prezzo del formato che sceglie.</p>
+      <p class="muted">Il prezzo di ogni pizza in ciascun formato. Il cliente vede il prezzo del formato che sceglie. Se una pizza non si fa in un formato (per esempio il calzone in famiglia), cancella quel prezzo: il cliente non potrà sceglierlo.</p>
       <div class="tbl-wrap"><table><thead><tr><th></th><th>Pizza</th>${fListino.map(f => `<th>${esc(f.nome)} €</th>`).join('')}<th>Ingredienti oltre la base</th><th>In listino</th><th></th></tr></thead><tbody>${pizze}</tbody></table></div>
       <button class="ghost add" data-act="add" data-t="pizze">+ Aggiungi pizza</button></section>
       <section class="set-sec"><h2 class="sec-h">Pizza personalizzata</h2>
@@ -1469,6 +1471,15 @@ document.addEventListener('change', async e => {
     return;
   }
   if (t.dataset.t === 'ingredienti' && t.dataset.f === 'disponibile') return cambiaDisponibile(t);
+  if (t.dataset.prezzo === 'pz' && String(t.value).trim() === '') {
+    // prezzo cancellato: quella pizza non si fa in quel formato
+    const pz = D.pizze.find(x => x.id === t.dataset.id), f = D.formati.find(x => x.id === t.dataset.f); if (!pz || !f) return;
+    const nuovo = { ...(pz.prezzi || {}) }; delete nuovo[f.id];
+    if (!Object.keys(nuovo).length) { toast('Lascia almeno un formato con il prezzo', true); t.value = prezzoDi(pz.prezzi, pz.prezzo, f); return; }
+    const { data, error } = await sb.from('pizze').update({ prezzi: nuovo }).eq('id', pz.id).select('prezzi, prezzo').single();
+    if (error) return toast('Non salvato: ' + msgErr(error), true);
+    Object.assign(pz, data); toast(`${pz.nome}: in formato ${f.nome.toLowerCase()} non si fa`); return;
+  }
   if (t.dataset.prezzo) {
     const v = parseFloat(String(t.value).replace(',', '.'));
     if (!isFinite(v) || v < 0) { toast('Scrivi un prezzo valido', true); return; }

@@ -57,7 +57,8 @@ function semeDa(str) { let h = 1779033703 ^ str.length; for (let i = 0; i < str.
 // Disegno SVG di una pizza vista dall'alto. ingredienti: oggetti {nome, categoria, icona}
 function pizzaSVG(ingredienti, opz = {}) {
   const rnd = semeDa(opz.seme || ingredienti.map(g => g && g.nome).join('|') || 'base');
-  const rossa = opz.rossa !== false;
+  // base rossa se la pizzeria la dichiara, oppure se tra gli ingredienti c'è il pomodoro (il sugo)
+  const rossa = opz.rossa !== false || (Array.isArray(ingredienti) && ingredienti.some(g => /^(pomodoro|salsa di pomodoro|sugo)$/i.test(String(g?.nome || '').trim())));
   const out = [];
   const R = 34; // raggio utile per i condimenti
   // con opz.spicchi (una lista di ingredienti per spicchio) ogni gusto sta nella sua fetta

@@ -90,6 +90,9 @@ const CM = id => categorie.find(c => c.id === id);
 // prezzo di listino in un formato: quello scritto dalla pizzeria per quel formato (normale, famiglia, baby…)
 const prezzoF = (prezzi, base, f) => { const v = prezzi && prezzi[f?.id]; return v != null && v !== '' ? +v : (+base || 0) + (+f?.supplemento || 0); };
 const prezzoPizza = (pz, f) => prezzoF(pz?.prezzi, pz?.prezzo, f);
+// un formato senza prezzo nel listino di quella pizza non si fa (per esempio il calzone famiglia)
+const siFa = (pz, f) => !pz || !pz.prezzi || !Object.keys(pz.prezzi).length || pz.prezzi[f?.id] != null;
+const formatiDi = pz => formati.filter(f => siFa(pz, f));
 function prezzo(r) {
   if (r.tipo === 'prodotto') return r2(+PR(r.prodotto)?.prezzo || 0);
   const f = F(r.formato);
@@ -742,7 +745,7 @@ function disegnaModal() {
   if (!B) { m.innerHTML = ''; return; }
   if (B.tipo === 'multi') { m.innerHTML = vMulti(); return; }
   const pz = B.tipo === 'listino' ? PZ(B.pizza) : null;
-  const fOpt = formati.map(f => `<button class="opt" data-act="b" data-k="formato" data-v="${f.id}" aria-pressed="${B.formato === f.id}">${esc(f.nome)}<small>${eur(prezzo({ ...B, formato: f.id }))} · ~${Math.round(+f.preparazione + +f.minuti)} min</small></button>`).join('');
+  const fOpt = formatiDi(pz).map(f => `<button class="opt" data-act="b" data-k="formato" data-v="${f.id}" aria-pressed="${B.formato === f.id}">${esc(f.nome)}<small>${eur(prezzo({ ...B, formato: f.id }))} · ~${Math.round(+f.preparazione + +f.minuti)} min</small></button>`).join('');
   const iOpt = impasti.filter(i => i.disponibile).map(i => `<button class="opt" data-act="b" data-k="impasto" data-v="${i.id}" aria-pressed="${B.impasto === i.id}">${esc(i.nome)}<small>${+i.sovrapprezzo ? '+ ' + eur(i.sovrapprezzo) : 'incluso'}</small></button>`).join('');
   const f = F(B.formato), base = pz ? pz.ingr : [];
   const inclusi = base.map(id => `<button class="chip ${B.tolti.includes(id) ? 'off' : ''}" data-act="tolto" data-g="${id}"><span class="ic" aria-hidden="true">${icona(G(id))}</span>${esc(G(id)?.nome)}${P.sconto_tolti ? `<small>−${eur((+G(id)?.prezzo || 0) * f.moltiplicatore_aggiunte)}</small>` : ''}</button>`).join('');
@@ -788,7 +791,7 @@ function vMulti() {
   const fOpt = formatiMulti().map(x => `<button class="opt" data-act="b" data-k="formato" data-v="${x.id}" aria-pressed="${B.formato === x.id}">${esc(x.nome)}<small>${+x.gusti_max === 2 ? 'metà e metà' : `fino a ${x.gusti_max} gusti`}${+x.supplemento_gusti ? ' · +' + eur(x.supplemento_gusti) : ''}</small></button>`).join('');
   const iOpt = impasti.filter(i => i.disponibile).map(i => `<button class="opt" data-act="b" data-k="impasto" data-v="${i.id}" aria-pressed="${B.impasto === i.id}">${esc(i.nome)}<small>${+i.sovrapprezzo ? '+ ' + eur(i.sovrapprezzo) : 'incluso'}</small></button>`).join('');
   const tabs = B.gusti.map((x, i) => `<button class="gusto-tab" data-act="gusto" data-i="${i}" aria-pressed="${i === B.att}"><span class="mono">${frazione(n)}</span> ${x.pizza ? esc(PZ(x.pizza)?.nome || '') : 'Scegli…'}${variantiGusto(x) ? '<small>' + esc(variantiGusto(x)) + '</small>' : ''}</button>`).join('');
-  const scelta = pizze.filter(p => !p.ingr.some(id => !G(id)?.disponibile)).map(p => `<button class="chip" data-act="gustoPizza" data-p="${p.id}" aria-pressed="${g.pizza === p.id}">${esc(p.nome)}<small>${eur(prezzoPizza(p, f))}</small></button>`).join('');
+  const scelta = pizze.filter(p => siFa(p, f) && !p.ingr.some(id => !G(id)?.disponibile)).map(p => `<button class="chip" data-act="gustoPizza" data-p="${p.id}" aria-pressed="${g.pizza === p.id}">${esc(p.nome)}<small>${eur(prezzoPizza(p, f))}</small></button>`).join('');
   const inclusi = base.map(id => `<button class="chip ${g.tolti.includes(id) ? 'off' : ''}" data-act="tolto" data-g="${id}"><span class="ic" aria-hidden="true">${icona(G(id))}</span>${esc(G(id)?.nome)}${P.sconto_tolti ? `<small>−${eur((+G(id)?.prezzo || 0) * quota)}</small>` : ''}</button>`).join('');
   const cats = [...new Set([...CATS, ...ingr.map(x => x.categoria)])];
   const gruppi = pz ? cats.map(c => {
@@ -998,7 +1001,7 @@ const ACT = {
   apri: d => { if (!formati.length) { toast('La pizzeria non ha ancora impostato i formati', true); return; }
     const imp = impasti.find(i => i.disponibile);
     if (d.tipo === 'multi') { nuovaMulti(null); return; }
-    B = { tipo: d.tipo, pizza: d.p || null, formato: formati[0].id, impasto: imp ? imp.id : null, aggiunte: [], tolti: [], qta: 1 }; renderModal(); },
+    B = { tipo: d.tipo, pizza: d.p || null, formato: (formatiDi(d.p ? PZ(d.p) : null)[0] || formati[0]).id, impasto: imp ? imp.id : null, aggiunte: [], tolti: [], qta: 1 }; renderModal(); },
   dividi: () => nuovaMulti(B),
   prodAdd: d => { const r = cart.find(x => x.tipo === 'prodotto' && x.prodotto === d.p);
     if (r) r.qta = Math.min(20, r.qta + 1); else cart.push({ tipo: 'prodotto', prodotto: d.p, qta: 1, aggiunte: [], tolti: [] });
