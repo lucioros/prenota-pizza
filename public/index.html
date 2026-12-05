@@ -16,6 +16,7 @@
   </div>
 </header>
 <div id="banner" class="banner-logo" hidden></div>
+<div id="demo-strip" class="demo-strip" role="note" hidden>Questa è una pizzeria demo: prova pure a ordinare, nessuna pizza verrà preparata.</div>
 <main class="wrap" id="main"><div class="empty" style="margin-top:24px">Carico il listino…</div></main>
 <div id="modal"></div>
 <div id="toast" class="toast" hidden></div>
@@ -150,6 +151,7 @@ async function carica() {
   const { data: p, error } = await sb.from('pizzerie').select('*').eq('slug', SLUG).maybeSingle();
   if (error || !p) { $('#main').innerHTML = `<div class="empty" style="margin-top:24px">${error ? esc(msgErr(error)) : 'Pizzeria non trovata. Controlla il link.'}</div>`; return; }
   P = p;
+  $('#demo-strip').hidden = !P.demo;
   if (BANCO) {
     const st = await sb.rpc('is_staff', { p_pizzeria: P.id });
     if (st.data !== true) { $('#brand').textContent = P.nome; $('#main').innerHTML = `<div class="empty" style="margin-top:24px">Per inserire un ordine dal banco entra prima nell'<a href="gestione.html">area pizzeria</a> da questo dispositivo.</div>`; return; }

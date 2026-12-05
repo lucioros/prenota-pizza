@@ -31,7 +31,8 @@ function toast(msg, err) {
 function lsGet(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
 function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
 const params = new URLSearchParams(location.search);
-const SLUG = params.get('p') || 'il-forno';
+// il vecchio indirizzo della pizzeria di prova porta alla demo
+const SLUG = ({ 'il-forno': 'demo' })[params.get('p')] || params.get('p') || 'demo';
 const msgErr = e => (e && (e.message || e.error_description)) || 'Qualcosa non ha funzionato. Riprova.';
 // Errori delle Edge Functions: il messaggio vero è nel corpo della risposta
 async function invoca(nome, body) {
