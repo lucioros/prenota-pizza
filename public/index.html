@@ -217,10 +217,11 @@ function vAltroMenu() {
       }).join('')}</div>`;
   }).join('');
 }
-function vOrdina() {
-  const fam = formati.find(f => f.posti > 1);
+// il listino diviso per categorie, come sul menu della pizzeria, con la ricerca per nome o ingrediente
+let cercaPizza = '';
+function cartaPizza(p) {
+  const fam = formati.find(f => f.posti > 1), famP = siFa(p, fam) ? fam : null;
   const imp0 = impasti.find(i => i.disponibile)?.id;
-  const lista = pizze.map(p => {
     const manca = p.ingr.some(id => !G(id)?.disponibile);
     return `<button class="pz" data-act="apri" data-tipo="listino" data-p="${p.id}" ${manca ? 'disabled' : ''}>
       ${pizzaSVG(p.ingr.map(G), { seme: p.id, rossa: rossa(), titolo: p.nome })}
@@ -228,9 +229,25 @@ function vOrdina() {
       <span class="ing">${p.ingr.length ? p.ingr.map(id => tag(G(id))).join('') : `<span class="muted">${esc(P.descrizione_base)}</span>`}</span>
       ${vAllergeni(allergeniDi({ tipo: 'listino', pizza: p.id, impasto: imp0, tolti: [], aggiunte: [] }))}
       <span class="row">${manca ? '<span class="badge">Non disponibile oggi</span>' : `<span class="price">${eur(p.prezzo)}</span>`}
-      ${!manca && fam ? `<span class="muted mono" style="font-size:12px">${esc(fam.nome)} ${eur(prezzoPizza(p, fam))}</span>` : ''}</span>
+      ${!manca && famP ? `<span class="muted mono" style="font-size:12px">${esc(famP.nome)} ${eur(prezzoPizza(p, famP))}</span>` : ''}</span>
     </button>`;
-  }).join('');
+}
+function vListinoBox() {
+  const q = cercaPizza.trim().toLowerCase();
+  const vis = pizze.filter(p => !q || p.nome.toLowerCase().includes(q) || p.ingr.some(id => (G(id)?.nome || '').toLowerCase().includes(q)));
+  const gruppi = [];
+  for (const p of vis) { const c = p.categoria || ''; let g = gruppi.find(x => x.c === c); if (!g) gruppi.push(g = { c, pp: [] }); g.pp.push(p); }
+  if (!vis.length) return `<div class="empty">${q ? 'Nessuna pizza con “' + esc(cercaPizza.trim()) + '”.' : 'Il listino è vuoto.'}</div>`;
+  if (!gruppi.some(g => g.c)) return `<div class="cards">${vis.map(cartaPizza).join('')}</div>`;
+  return gruppi.map((g, i) => `<h3 class="cat-h" id="cat-${i}">${esc(g.c || 'Altre pizze')} <span class="muted">${g.pp.length}</span></h3><div class="cards">${g.pp.map(cartaPizza).join('')}</div>`).join('');
+}
+function vCategorieNav() {
+  const cc = []; for (const p of pizze) { const c = p.categoria || ''; if (!cc.includes(c)) cc.push(c); }
+  if (!cc.some(Boolean)) return '';
+  return `<nav class="cat-nav" aria-label="Categorie del listino">${cc.map((c, i) => `<button class="chip" data-act="vaiCat" data-i="${i}">${esc(c || 'Altre pizze')}</button>`).join('')}</nav>`;
+}
+function vOrdina() {
+  const lista = vListinoBox();
   const g0 = giorniRitiro()[0], sv = g0 ? { aperto: g0.open <= Date.now(), start: g0.open } : { aperto: false, start: Date.now() };
   return `<div class="order-grid">
     <section style="min-width:0">
@@ -251,7 +268,9 @@ function vOrdina() {
         <span><h3>Più gusti in una pizza</h3><span class="muted">${formatiMulti().map(f => `${esc(f.nome.toLowerCase())} ${+f.gusti_max === 2 ? 'metà e metà' : `fino a ${f.gusti_max} gusti`}${+f.supplemento_gusti ? ` (+${eur(f.supplemento_gusti)})` : ''}`).join(', ')}. Per ogni gusto puoi togliere o aggiungere ingredienti.</span></span>
       </button>` : ''}
       <h2 class="sec-h">Il listino</h2>
-      <div class="cards">${lista || '<div class="empty">Il listino è vuoto.</div>'}</div>
+      ${pizze.length > 12 ? `<input id="cerca-pizza" class="cerca-pizza" type="search" autocomplete="off" placeholder="Cerca una pizza o un ingrediente, es. salsiccia" aria-label="Cerca nel listino" value="${esc(cercaPizza)}">` : ''}
+      <div id="cat-nav-box">${cercaPizza.trim() ? '' : vCategorieNav()}</div>
+      <div id="listino-box">${lista}</div>
       ${vAltroMenu()}
       ${P.allergeni_ok ? `<p class="nota-all muted">Gli allergeni indicati sono i 14 previsti dal Reg. UE 1169/2011 e cambiano con impasto, aggiunte e ingredienti tolti. In pizzeria si lavorano tutti gli ingredienti del menu, quindi possono esserci tracce. Se hai un'allergia o un'intolleranza, avvisa la pizzeria prima di ordinare.</p>` : ''}
     </section>
@@ -1059,6 +1078,7 @@ const ACT = {
     if (TOTEM) { clearTimeout(totemTimer); totemTimer = setTimeout(() => { done = null; render(); }, 20000); }
   },
   nuovo: () => { done = null; clearTimeout(totemTimer); render(); if (BANCO) $('#c-tel')?.focus(); },
+  vaiCat: d => { const el = document.getElementById('cat-' + d.i); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
   sceglieCli: d => {
     const c = cercaRis[+d.i]; if (!c) return;
     const [n, ...r] = String(c.nome || '').trim().split(/\s+/);
@@ -1090,6 +1110,7 @@ document.addEventListener('input', e => {
   const t = e.target;
   if (t.dataset.f) { fid[t.dataset.f] = t.value.toUpperCase().trim(); aggiornaStima(); return; }
   if (t.dataset.ind) { indir[t.dataset.ind] = t.value; if (!BANCO) lsSet('pz_ind_' + SLUG, indir); return; }
+  if (t.id === 'cerca-pizza') { cercaPizza = t.value; $('#listino-box').innerHTML = vListinoBox(); $('#cat-nav-box').innerHTML = cercaPizza.trim() ? '' : vCategorieNav(); return; }
   if (t.id === 'c-cerca') { cercaTesto = t.value; cercaClienti(); return; }
   if (!t.dataset.c) return;
   if (t.dataset.c === 'tel') { cliente.tel = t.value; cercaScheda(); return; }
