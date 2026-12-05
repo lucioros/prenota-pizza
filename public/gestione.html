@@ -32,7 +32,7 @@ let D = { formati: [], impasti: [], ingredienti: [], pizze: [], pi: [], stripe: 
 let visti = null, stripeBusy = false, ABB = null, IS_ADMIN = false, abbBusy = false;
 let cliAperto = null, cliOrdini = {};
 let clienti = [], topPers = [], filtroCli = 'tutti', cercaCli = '';
-let authMode = 'login', authMsg = '', authBusy = false;
+let authMode = params.get('prova') ? 'signup' : 'login', authMsg = '', authBusy = false, provaBusy = false, provaMsg = '';
 let mfaChiedi = false, mfaMsg = '', mfaBusy = false, mfaOn = null, mfaEn = null;
 // ruolo: 'gestore' = titolare (vede tutto), 'banco' = tablet del banco (solo la coda)
 let tavoli = [], forni = [], modIngr = null, reparti = [], riders = [];
@@ -94,7 +94,7 @@ function vLogin() {
   const reg = authMode === 'signup';
   return `<div class="auth panel">
     <h1 class="page-h" style="font-size:28px">${reg ? 'Crea il tuo account' : 'Accedi'}</h1>
-    <p class="muted" style="margin:0">${reg ? 'Dopo la registrazione l\'account va abilitato per la tua pizzeria.' : 'Entra per vedere la coda del forno e cambiare listino e prezzi.'}</p>
+    <p class="muted" style="margin:0">${reg ? 'Crea l\'account, conferma l\'email e attivi subito la prova gratuita di 14 giorni della tua pizzeria. Senza carta di credito.' : 'Entra per vedere la coda del forno e cambiare listino e prezzi.'}</p>
     <form id="auth-form" class="auth-form">
       <div class="field"><label class="label" for="a-email">Email</label><input id="a-email" type="email" required autocomplete="email"></div>
       <div class="field"><label class="label" for="a-pass">Password</label><input id="a-pass" type="password" required minlength="${reg ? 10 : 6}" autocomplete="${reg ? 'new-password' : 'current-password'}" ${reg ? 'aria-describedby="a-pass-h"' : ''}>${reg ? '<span id="a-pass-h" class="muted" style="font-size:13px">Almeno 10 caratteri, con lettere maiuscole, minuscole e numeri.</span>' : ''}</div>
@@ -103,6 +103,32 @@ function vLogin() {
     </form>
     <button class="linkbtn" data-act="authmode">${reg ? 'Hai già un account? Accedi' : 'Prima volta? Crea un account'}</button>
   </div>`;
+}
+// nessuna pizzeria su questo account: la si crea in prova, con il listino della demo già pronto
+function vCreaProva() {
+  return `<div class="auth panel" style="max-width:520px">
+    <h1 class="page-h" style="font-size:26px">Prova gratis la tua pizzeria</h1>
+    <p class="muted" style="margin:0">14 giorni, senza carta di credito. Trovi già un listino di esempio con pizze, ingredienti e formati: lo cambi quando vuoi e provi subito coda del forno, stampa, banco e cassa. I tuoi clienti possono già ordinare dal tuo link.</p>
+    <form id="prova-form" class="auth-form">
+      <div class="field"><label class="label" for="pv-nome">Nome della pizzeria</label><input id="pv-nome" required maxlength="60" autocomplete="organization"></div>
+      <div class="field"><label class="label" for="pv-citta">Città</label><input id="pv-citta" required maxlength="60" autocomplete="address-level2"></div>
+      <div class="field"><label class="label" for="pv-tit">Nome e cognome del titolare</label><input id="pv-tit" required maxlength="60" autocomplete="name"></div>
+      <div class="field"><label class="label" for="pv-tel">Telefono</label><input id="pv-tel" type="tel" required maxlength="30" autocomplete="tel" inputmode="tel" aria-describedby="pv-tel-h"><span id="pv-tel-h" class="muted" style="font-size:13px">Ti chiamiamo per aiutarti a configurarla, se vuoi.</span></div>
+      ${provaMsg ? `<span class="err-msg">${esc(provaMsg)}</span>` : ''}
+      <button class="primary" type="submit" ${provaBusy ? 'disabled' : ''}>${provaBusy ? 'Preparo la tua pizzeria…' : 'Attiva la prova gratuita'}</button>
+    </form>
+    <p class="muted" style="font-size:13px;margin:0">Account: ${esc(utente.email)}. Se lavori in una pizzeria che usa già l'app, non creare una prova: chiedi al titolare di aggiungerti con questa email, poi <button class="linkbtn" data-act="ricarica">ricarica</button>.</p>
+  </div>`;
+}
+async function inviaProva(e) {
+  e.preventDefault();
+  const v = { p_nome: $('#pv-nome').value.trim(), p_citta: $('#pv-citta').value.trim(), p_titolare: $('#pv-tit').value.trim(), p_telefono: $('#pv-tel').value.trim() };
+  provaBusy = true; provaMsg = ''; render(); for (const [k, id] of [['p_nome', 'pv-nome'], ['p_citta', 'pv-citta'], ['p_titolare', 'pv-tit'], ['p_telefono', 'pv-tel']]) $('#' + id).value = v[k];
+  const { error } = await sb.rpc('crea_pizzeria_prova', v);
+  provaBusy = false;
+  if (error) { provaMsg = msgErr(error); render(); for (const [k, id] of [['p_nome', 'pv-nome'], ['p_citta', 'pv-citta'], ['p_titolare', 'pv-tit'], ['p_telefono', 'pv-tel']]) $('#' + id).value = v[k]; return; }
+  toast('La tua pizzeria è pronta: buona prova!');
+  view = 'imp'; avvio();
 }
 async function inviaAuth(e) {
   e.preventDefault();
@@ -1099,9 +1125,7 @@ function render() {
     + `<button class="tab totem-btn" data-act="esci">Esci</button>` : '';
   if (!utente) { $('#main').innerHTML = vLogin(); $('#auth-form').addEventListener('submit', inviaAuth); return; }
   if (mfaChiedi) { $('#tabs').innerHTML = `<button class="tab totem-btn" data-act="esci">Esci</button>`; $('#main').innerHTML = vChiediCodice(mfaMsg, mfaBusy); $('#mfa-form').addEventListener('submit', inviaCodice); if (!mfaBusy) $('#mfa-codice').focus(); return; }
-  if (!P) { $('#main').innerHTML = `<div class="auth panel"><h1 class="page-h" style="font-size:26px">Account non ancora abilitato</h1>
-    <p>Hai effettuato l'accesso come <b>${esc(utente.email)}</b>, ma questo account non è ancora collegato a nessuna pizzeria.</p>
-    <p class="muted">Chiedi di abilitarlo, poi ricarica la pagina.</p><button class="ghost" data-act="ricarica">Ricarica</button></div>`; return; }
+  if (!P) { $('#main').innerHTML = vCreaProva(); $('#prova-form')?.addEventListener('submit', inviaProva); return; }
   const y = scrollY;
   $('#main').innerHTML = vAbbBanner() + (view === 'imp' ? vImp() : view === 'clienti' ? vClienti() : view === 'prod' ? vProd() : view === 'sala' ? vPianta() : view === 'cassa' ? vCassa() : vCoda());
   renderTavolo();

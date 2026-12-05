@@ -27,6 +27,7 @@
 // Pannello di chi ha creato l'app: tutte le pizzerie, le prove gratuite, gli abbonamenti, i blocchi.
 // Ogni azione passa da funzioni del database che controllano che sia davvero l'amministratore.
 let mfaFase = null, mfaMsg = '', mfaBusy = false, mfaEn = null;
+let prove = [], canaleAvvisi = '', avvisiAperto = false;
 let logoBusy = null, conferma = null, elimina = null, eliminaBusy = false;
 let utente = null, admin = false, pizzerie = [], inAttesa = [], filtro = 'tutte', busy = false, authMsg = '';
 const data = t => t ? new Date(t).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
@@ -67,9 +68,9 @@ async function avvio() {
   render();
 }
 async function carica() {
-  const [a, b] = await Promise.all([sb.rpc('admin_pizzerie'), sb.rpc('admin_utenti_in_attesa')]);
+  const [a, b, c, d] = await Promise.all([sb.rpc('admin_pizzerie'), sb.rpc('admin_utenti_in_attesa'), sb.rpc('admin_prove'), sb.rpc('admin_canale_avvisi')]);
   if (a.error) { toast(msgErr(a.error), true); return; }
-  pizzerie = a.data || []; inAttesa = b.data || [];
+  pizzerie = a.data || []; inAttesa = b.data || []; prove = c.data || []; canaleAvvisi = d.data || '';
 }
 
 function vLogin() {
@@ -83,13 +84,40 @@ function vLogin() {
     </form></div>`;
 }
 
+// pizzerie che si sono attivate la prova da sole: da chiamare
+function vProve() {
+  const daChiamare = prove.filter(p => !p.chiamato).length;
+  const giorno = t => new Date(t).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const fine = t => { const g = Math.ceil((new Date(t) - Date.now()) / 86400000); return g > 1 ? `ancora ${g} giorni` : g === 1 ? 'ultimo giorno' : 'prova finita'; };
+  const ntfy = canaleAvvisi ? `https://ntfy.sh/${encodeURIComponent(canaleAvvisi)}` : '';
+  return `<section class="adm-prove">
+    <div class="adm-prove-h"><h1 class="page-h">Nuove prove${daChiamare ? ` <span class="pill warn">${daChiamare} da chiamare</span>` : ''}</h1>
+      <button class="ghost small" data-act="avvisi">${avvisiAperto ? 'Chiudi' : '🔔 Avvisi sul telefono'}</button></div>
+    ${avvisiAperto ? `<div class="panel adm-avvisi">
+      <b>Ricevi un avviso sul telefono quando una pizzeria si attiva la prova</b>
+      <ol>
+        <li>Installa l'app gratuita <b>ntfy</b> (App Store o Google Play). Non serve un account.</li>
+        <li>Nell'app tocca <b>+</b> (Iscriviti a un argomento) e incolla questo nome:<br><span class="mono adm-canale">${esc(canaleAvvisi)}</span> <button class="ghost small" data-act="copiaCanale">Copia</button></li>
+        <li>Consenti le notifiche, poi tocca qui sotto per provare.</li>
+      </ol>
+      <div class="adm-azioni"><button class="primary" data-act="avvisoProva">Mandami un avviso di prova</button>${ntfy ? `<a class="ghost small" href="${esc(ntfy)}" target="_blank" rel="noopener">Apri nel browser</a>` : ''}</div>
+      <span class="muted" style="font-size:12px">Quel nome funziona come una password: chi lo conosce legge gli avvisi. Non darlo a nessuno.</span>
+    </div>` : ''}
+    ${prove.length ? `<div class="adm-prove-l">${prove.map(p => `<article class="panel adm-prova ${p.chiamato ? 'fatto' : ''}">
+      <div><b>${esc(p.nome)}</b> <span class="muted">· ${esc(p.citta)}</span></div>
+      <div>${esc(p.titolare)} · <a class="tel" href="tel:${esc(p.telefono)}">📞 ${esc(p.telefono)}</a>${p.email ? ` · <span class="muted">${esc(p.email)}</span>` : ''}</div>
+      <div class="muted" style="font-size:13px">Registrata il ${giorno(p.creato_il)} · ${p.prova_fino ? fine(p.prova_fino) : ''} · ${p.ordini} ordini · <a href="./?p=${encodeURIComponent(p.slug)}" target="_blank" rel="noopener">pagina ordini</a></div>
+      <label class="check"><input type="checkbox" data-chiamato="${p.pizzeria_id}" ${p.chiamato ? 'checked' : ''}> Chiamato${p.chiamato_il ? ` <span class="muted">(${giorno(p.chiamato_il)})</span>` : ''}</label>
+    </article>`).join('')}</div>` : '<p class="muted" style="margin:0">Nessuna pizzeria si è ancora attivata la prova da sola. Quando succede, la trovi qui e ti arriva un avviso.</p>'}
+  </section>`;
+}
 function vPannello() {
   const conta = { tutte: pizzerie.length, attive: pizzerie.filter(p => p.attivo).length, prova: pizzerie.filter(p => p.modo === 'prova' && p.attivo).length,
     sospese: pizzerie.filter(p => !p.attivo).length };
   const pagano = pizzerie.filter(p => p.modo === 'abbonamento' && ['active', 'trialing', 'past_due'].includes(p.stripe_stato)).length;
   const lista = pizzerie.filter(p => filtro === 'tutte' || (filtro === 'attive' ? p.attivo : filtro === 'prova' ? p.modo === 'prova' && p.attivo : !p.attivo));
   const tab = (k, l) => `<button class="opt" data-act="filtro" data-v="${k}" aria-pressed="${filtro === k}">${l}<small>${conta[k]}</small></button>`;
-  return `<h1 class="page-h">Le tue pizzerie</h1>
+  return `${vProve()}<h1 class="page-h">Le tue pizzerie</h1>
     <div class="adm-kpi">
       <div class="panel"><span class="label">Pizzerie</span><b class="mono">${conta.tutte}</b></div>
       <div class="panel"><span class="label">Pagano l'abbonamento</span><b class="mono">${pagano}</b></div>
@@ -232,6 +260,9 @@ const ACT = {
     const vecchio = percorsoLogo(pz?.logo_url); if (vecchio) sb.storage.from('loghi').remove([vecchio]);
     if (pz) pz.logo_url = null; render(); toast('Torna il logo standard');
   },
+  avvisi: () => { avvisiAperto = !avvisiAperto; render(); },
+  copiaCanale: async () => { try { await navigator.clipboard.writeText(canaleAvvisi); toast('Copiato'); } catch (e) { prompt('Copia il nome', canaleAvvisi); } },
+  avvisoProva: async () => { const { error } = await sb.rpc('admin_avviso_prova'); toast(error ? msgErr(error) : 'Avviso inviato: controlla il telefono', !!error); },
   elimina: d => { elimina = d.id; render(); $('#el-' + d.id)?.focus(); },
   eliminaNo: () => { elimina = null; render(); },
   eliminaOk: async d => {
@@ -257,6 +288,12 @@ const ACT = {
   },
 };
 document.addEventListener('click', e => { const el = e.target.closest('[data-act]'); if (el) ACT[el.dataset.act]?.(el.dataset, el, e); });
+document.addEventListener('change', async e => {
+  const t = e.target; if (!t.dataset?.chiamato) return;
+  const { error } = await sb.rpc('admin_prova_chiamato', { p_pizzeria: t.dataset.chiamato, p_chiamato: t.checked });
+  if (error) { toast(msgErr(error), true); t.checked = !t.checked; return; }
+  await carica(); render();
+});
 // il pulsante si accende solo quando il nome scritto è quello giusto
 document.addEventListener('input', e => {
   const t = e.target; if (!t.dataset?.elimina) return;
