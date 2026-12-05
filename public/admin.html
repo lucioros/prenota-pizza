@@ -27,7 +27,7 @@
 // Pannello di chi ha creato l'app: tutte le pizzerie, le prove gratuite, gli abbonamenti, i blocchi.
 // Ogni azione passa da funzioni del database che controllano che sia davvero l'amministratore.
 let mfaFase = null, mfaMsg = '', mfaBusy = false, mfaEn = null;
-let logoBusy = null, conferma = null;
+let logoBusy = null, conferma = null, elimina = null, eliminaBusy = false;
 let utente = null, admin = false, pizzerie = [], inAttesa = [], filtro = 'tutte', busy = false, authMsg = '';
 const data = t => t ? new Date(t).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
 const giorniA = t => Math.ceil((new Date(t) - Date.now()) / DAY);
@@ -129,6 +129,13 @@ function vPizzeria(p) {
         <label class="ghost small file-btn">${logoBusy === p.id ? 'Carico…' : p.logo_url ? 'Cambia logo' : 'Carica logo'}<input type="file" accept="image/png,image/jpeg,image/webp" data-logo="${p.id}" ${logoBusy ? 'disabled' : ''} aria-label="Carica il logo di ${esc(p.nome)}"></label>
         ${p.logo_url ? `<button class="ghost small" data-act="logoVia" data-id="${p.id}">${conferma === p.id ? 'Tocca di nuovo per togliere' : 'Torna al logo standard'}</button>` : '<span class="muted" style="font-size:12px">PNG, JPG o WebP. Meglio con sfondo trasparente.</span>'}</div></div>
     <div class="field"><label class="label" for="n-${p.id}">Note (le vedi solo tu)</label><input id="n-${p.id}" data-nota="${p.id}" value="${esc(p.note || '')}" maxlength="500" placeholder="es. paga in contanti, esclusiva San Cataldo fino a dicembre"></div>
+    ${elimina === p.id ? `<div class="adm-elimina" role="group" aria-label="Elimina ${esc(p.nome)}">
+        <b>Eliminare ${esc(p.nome)} per sempre?</b>
+        <span style="font-size:13px">Si cancellano listino, ingredienti, ordini (${p.ordini_30} negli ultimi 30 giorni), clienti, tessere fedeltà, rider, tavoli e logo. Il link della sua pagina smette di funzionare. Non si può annullare.</span>
+        <div class="field"><label class="label" for="el-${p.id}">Per confermare scrivi il nome: ${esc(p.nome)}</label><input id="el-${p.id}" data-elimina="${p.id}" autocomplete="off" placeholder="${esc(p.nome)}"></div>
+        <div class="adm-azioni"><button class="primary adm-blocca-btn" data-act="eliminaOk" data-id="${p.id}" id="elb-${p.id}" disabled>${eliminaBusy ? 'Elimino…' : 'Elimina per sempre'}</button><button class="ghost small" data-act="eliminaNo">Annulla</button></div>
+      </div>`
+      : `<div><button class="linkbtn adm-elimina-link" data-act="elimina" data-id="${p.id}">Elimina pizzeria…</button></div>`}
   </article>`;
 }
 
@@ -225,6 +232,19 @@ const ACT = {
     const vecchio = percorsoLogo(pz?.logo_url); if (vecchio) sb.storage.from('loghi').remove([vecchio]);
     if (pz) pz.logo_url = null; render(); toast('Torna il logo standard');
   },
+  elimina: d => { elimina = d.id; render(); $('#el-' + d.id)?.focus(); },
+  eliminaNo: () => { elimina = null; render(); },
+  eliminaOk: async d => {
+    const pz = pizzerie.find(x => x.id === d.id), nome = $('#el-' + d.id)?.value || '';
+    if (!pz || eliminaBusy) return;
+    eliminaBusy = true; render(); const el = $('#el-' + d.id); if (el) el.value = nome;
+    const { data, error } = await sb.rpc('admin_elimina_pizzeria', { p_pizzeria: d.id, p_conferma: nome });
+    eliminaBusy = false;
+    if (error) { toast(msgErr(error), true); render(); const e2 = $('#el-' + d.id); if (e2) { e2.value = nome; e2.dispatchEvent(new Event('input', { bubbles: true })); } return; }
+    // via anche i loghi caricati per lei
+    try { const l = await sb.storage.from('loghi').list(d.id, { limit: 100 }); if (l.data?.length) await sb.storage.from('loghi').remove(l.data.map(f => d.id + '/' + f.name)); } catch (e) { }
+    elimina = null; await carica(); render(); toast(`${data?.nome || 'Pizzeria'} eliminata`);
+  },
   filtro: d => { filtro = d.v; render(); },
   esci: async () => { await sb.auth.signOut(); utente = null; admin = false; render(); },
   usaEmail: d => { const el = $('#nv-email'); el.value = d.e; el.scrollIntoView({ block: 'center' }); $('#nv-nome').focus(); },
@@ -237,6 +257,12 @@ const ACT = {
   },
 };
 document.addEventListener('click', e => { const el = e.target.closest('[data-act]'); if (el) ACT[el.dataset.act]?.(el.dataset, el, e); });
+// il pulsante si accende solo quando il nome scritto è quello giusto
+document.addEventListener('input', e => {
+  const t = e.target; if (!t.dataset?.elimina) return;
+  const pz = pizzerie.find(x => x.id === t.dataset.elimina), b = $('#elb-' + t.dataset.elimina);
+  if (b) b.disabled = eliminaBusy || !pz || t.value.trim().toLowerCase() !== pz.nome.trim().toLowerCase();
+});
 document.addEventListener('change', async e => {
   const t = e.target; if (!t.dataset.nota) return;
   const { error } = await sb.rpc('admin_imposta', { p_pizzeria: t.dataset.nota, p_modo: null, p_note: t.value });

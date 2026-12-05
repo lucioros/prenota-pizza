@@ -608,3 +608,9 @@ header[hidden]{display:none}
 .mon-riga{text-align:left;font-size:24px;font-weight:700;padding:14px 16px;border-radius:12px;border:2px solid #5a463a;background:#2c211b;color:#f5eae0}
 .mon-riga.ok{background:#1f3627;border-color:#74c48d;color:#74c48d;text-decoration:line-through}
 .mon-vuoto{font-size:22px;margin-top:40px}
+/* pannello creatore: eliminare una pizzeria */
+.adm-elimina{display:flex;flex-direction:column;gap:10px;border:1px solid var(--hot);background:var(--hot-soft);border-radius:var(--r);padding:14px}
+.adm-elimina b{color:var(--hot)}
+.adm-blocca-btn{background:var(--hot);border-color:var(--hot)}
+.adm-blocca-btn:disabled{opacity:.45;cursor:not-allowed}
+.adm-elimina-link{color:var(--hot);font-size:13px}
