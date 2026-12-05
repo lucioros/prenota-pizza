@@ -232,7 +232,7 @@ function vOrdina() {
   return `<div class="order-grid">
     <section style="min-width:0">
       <div class="hero"><div>
-      ${BANCO ? `<h1 class="page-h">Nuovo ordine</h1><p class="muted" style="margin:0">Per un ordine al telefono scrivi prima il numero: se il cliente ha già ordinato trovi il nome e le sue pizze. L'orario tiene conto di tutto quello che è già in forno.</p>`
+      ${BANCO ? `<h1 class="page-h">Nuovo ordine</h1><p class="muted" style="margin:0">Cerca il cliente per cognome o numero: se ha già ordinato trovi il nome, il telefono e le sue pizze. L'orario tiene conto di tutto quello che è già in forno.</p>`
       : TAV_COD ? `<h1 class="page-h">Benvenuti! Ordinate dal tavolo</h1>
       <p class="muted" style="margin:0">Siete al <b>${esc(TAVOLO)}</b>. Scegliete le pizze: appena sono pronte ve le portiamo noi. Si paga alla cassa.</p>` : `
       <h1 class="page-h">${sv.aperto ? 'Cosa vi prepariamo?' : consegnaAttiva() ? 'Ordina ora, ritira o te la portiamo' : 'Ordina ora e sai già quando ritirarla'}</h1>
@@ -379,7 +379,7 @@ function vCarrello() {
       <button class="opt" data-act="canaleBanco" data-v="telefono" aria-pressed="${canaleBanco === 'telefono'}">📞 Al telefono</button>
       <button class="opt" data-act="canaleBanco" data-v="banco" aria-pressed="${canaleBanco === 'banco'}">🧾 Al banco</button></div></div>` : ''}
     ${vModo()}
-    ${BANCO ? telF + '<div id="fid-info">' + vFid() + '</div>' : ''}
+    ${BANCO ? `<div class="field cerca-cli-b"><label class="label" for="c-cerca">Cerca il cliente: cognome, nome o numero</label><input id="c-cerca" type="search" autocomplete="off" placeholder="Rossi, Mario Ro, 333 41…" value="${esc(cercaTesto)}"><div id="cerca-ris" class="cerca-ris">${vCercaRis()}</div></div>` + telF + '<div id="fid-info">' + vFid() + '</div>' : ''}
     ${TAV_COD ? `<div class="field"><label class="label" for="c-nome">Nome (facoltativo)</label><input id="c-nome" data-c="nome" value="${esc(cliente.nome)}" autocomplete="given-name" maxlength="60"></div>`
       : `<div class="nome-cognome"><div class="field"><label class="label" for="c-nome">Nome</label><input id="c-nome" data-c="nome" value="${esc(cliente.nome)}" autocomplete="given-name" maxlength="29" required></div>
       <div class="field"><label class="label" for="c-cognome">Cognome${CONS() ? ', come sul citofono' : BANCO ? ' (facoltativo)' : ''}</label><input id="c-cognome" data-c="cognome" value="${esc(cliente.cognome)}" autocomplete="${BANCO ? 'off' : 'family-name'}" maxlength="30" ${BANCO && !CONS() ? '' : 'required'}></div></div>`}
@@ -502,6 +502,25 @@ async function bio() {
 
 // Le pizze che il cliente ha ordinato nel tempo, anche personalizzate: le più ordinate prima
 let tutteTue = false;
+// al banco: ricerca del cliente per cognome, nome o numero
+let cercaTesto = '', cercaRis = [], cercaTimer, cercaSeq = 0;
+const telBello = t => String(t || '').replace(/^(39)(?=\d{9,10}$)/, '+39 ').replace(/(\d{3})(\d{3})(\d{3,4})$/, '$1 $2 $3');
+function vCercaRis() {
+  if (cercaTesto.trim().length < 2) return '';
+  if (!cercaRis.length) return '<span class="muted" style="font-size:13px">Nessun cliente trovato: è nuovo, scrivi il numero qui sotto.</span>';
+  return cercaRis.map((c, i) => `<button class="cerca-voce" data-act="sceglieCli" data-i="${i}"><b>${esc(c.nome || 'Senza nome')}</b><span class="mono">${esc(telBello(c.telefono))}</span><span class="muted">${c.ordini ? c.ordini + (c.ordini === 1 ? ' ordine' : ' ordini') : 'nessun ordine'}</span></button>`).join('');
+}
+function cercaClienti() {
+  clearTimeout(cercaTimer);
+  const q = cercaTesto.trim(), seq = ++cercaSeq;
+  if (q.length < 2) { cercaRis = []; const el = $('#cerca-ris'); if (el) el.innerHTML = ''; return; }
+  cercaTimer = setTimeout(async () => {
+    const { data, error } = await sb.rpc('cerca_clienti', { p_pizzeria: P.id, p_testo: q });
+    if (seq !== cercaSeq) return;
+    cercaRis = error ? [] : (data || []);
+    const el = $('#cerca-ris'); if (el) el.innerHTML = vCercaRis();
+  }, 250);
+}
 function tuaRiga(t) {
   if (t.tipo === 'multi') {
     const f = formati.find(x => x.id === t.formato_id), gs = t.gusti || [];
@@ -1030,13 +1049,19 @@ const ACT = {
     if (!TOTEM && !BANCO) { ultimo = { id: data.id }; lsSet(CHIAVE_ULTIMO, ultimo); statoUltimo = null; ultimoAvviso = ''; }
     sb.rpc('stato_ordine', { p_ordine: data.id }).then(({ data: st }) => { if (st && done && done.id === data.id) { done.turno = st; const dt = $('#done-turno'); if (dt) dt.innerHTML = vTurno(st); } if (!TOTEM && !BANCO) controllaUltimo(); });
     const nuovo = TOTEM || BANCO; cart = []; cliente = { nome: nuovo ? '' : cliente.nome, cognome: nuovo ? '' : cliente.cognome, tel: nuovo ? '' : cliente.tel, quando: '' }; stimaRes = null;
-    if (BANCO) { indir = { via: '', cap: '', citofono: '', note: '' }; modo = 'ritiro'; fid.salva = true; fid.consenso = false; }
+    if (BANCO) { indir = { via: '', cap: '', citofono: '', note: '' }; modo = 'ritiro'; fid.salva = true; fid.consenso = false; cercaTesto = ''; cercaRis = []; }
     fid = { ...fid, codice: '', amico: '', usaPremio: false, consensoToccato: false }; scheda = null; schedaTel = '';
     if (!nuovo) cercaScheda();
     render();
     if (TOTEM) { clearTimeout(totemTimer); totemTimer = setTimeout(() => { done = null; render(); }, 20000); }
   },
   nuovo: () => { done = null; clearTimeout(totemTimer); render(); if (BANCO) $('#c-tel')?.focus(); },
+  sceglieCli: d => {
+    const c = cercaRis[+d.i]; if (!c) return;
+    const [n, ...r] = String(c.nome || '').trim().split(/\s+/);
+    cliente.nome = n || ''; cliente.cognome = r.join(' '); cliente.tel = telBello(c.telefono);
+    cercaTesto = ''; cercaRis = []; render(); cercaScheda(); aggiornaStima();
+  },
   canaleBanco: d => { canaleBanco = d.v; render(); aggiornaStima(); },
   conto: async d => {
     if (d.id) { const { data, error } = await sb.rpc('conto_ordine', { p_ordine: d.id }); if (error || !data) { toast('Non riesco a leggere l\'ordine', true); return; } apriConto(contoDaOrdine(data, d.id)); }
@@ -1062,6 +1087,7 @@ document.addEventListener('input', e => {
   const t = e.target;
   if (t.dataset.f) { fid[t.dataset.f] = t.value.toUpperCase().trim(); aggiornaStima(); return; }
   if (t.dataset.ind) { indir[t.dataset.ind] = t.value; if (!BANCO) lsSet('pz_ind_' + SLUG, indir); return; }
+  if (t.id === 'c-cerca') { cercaTesto = t.value; cercaClienti(); return; }
   if (!t.dataset.c) return;
   if (t.dataset.c === 'tel') { cliente.tel = t.value; cercaScheda(); return; }
   cliente[t.dataset.c] = t.value;
