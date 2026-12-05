@@ -637,3 +637,4 @@ header[hidden]{display:none}
 .cat-nav .chip{flex:none;white-space:nowrap}
 .cat-h{font-family:var(--f-display);font-size:19px;margin:22px 0 10px;scroll-margin-top:64px}
 .cat-h .muted{font-family:var(--f-body, inherit);font-size:13px;font-weight:500}
+.frecce{display:inline-flex;gap:4px}.frecce button{min-width:30px}.frecce button:disabled{opacity:.3;cursor:default}

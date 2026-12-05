@@ -167,17 +167,21 @@ async function carica() {
     if (!t.data) { $('#brand').textContent = P.nome; $('#main').innerHTML = '<div class="empty" style="margin-top:24px">Questo tavolo non è attivo per gli ordini dal telefono. Chiedi pure al personale.</div>'; return; }
     TAVOLO = t.data.nome;
   }
-  const [f, i, g, z, cm, pr] = await Promise.all([
+  const [f, i, g, z, cm, pr, cp] = await Promise.all([
     sb.from('formati').select('*').eq('pizzeria_id', P.id).eq('attivo', true).order('ordine'),
     sb.from('impasti').select('*').eq('pizzeria_id', P.id).order('ordine'),
     sb.from('ingredienti').select('*').eq('pizzeria_id', P.id).order('ordine'),
     sb.from('pizze').select('*, pizza_ingredienti(ingrediente_id)').eq('pizzeria_id', P.id).eq('attiva', true).order('ordine'),
     sb.from('categorie_menu').select('*').eq('pizzeria_id', P.id).eq('attiva', true).order('ordine').order('nome'),
-    sb.from('prodotti').select('*').eq('pizzeria_id', P.id).order('ordine').order('nome')]);
+    sb.from('prodotti').select('*').eq('pizzeria_id', P.id).order('ordine').order('nome'),
+    sb.from('categorie_pizze').select('id, nome, ordine').eq('pizzeria_id', P.id).order('ordine').order('nome')]);
   const err = [f, i, g, z].find(x => x.error);
   if (err) { toast(msgErr(err.error), true); return; }
   formati = f.data; impasti = i.data; ingr = g.data;
-  pizze = z.data.map(p => ({ ...p, ingr: p.pizza_ingredienti.map(x => x.ingrediente_id) }));
+  // le pizze si raggruppano per categoria, nell'ordine scelto dalla pizzeria; quelle senza categoria in fondo
+  const catP = cp.error ? [] : cp.data || [], posCat = id => { const k = catP.findIndex(c => c.id === id); return k < 0 ? 1e6 : k; };
+  pizze = z.data.map(p => ({ ...p, categoria: catP.find(c => c.id === p.categoria_id)?.nome || '', ingr: p.pizza_ingredienti.map(x => x.ingrediente_id) }))
+    .sort((a, b) => posCat(a.categoria_id) - posCat(b.categoria_id) || a.ordine - b.ordine);
   // l'altro menu è un'aggiunta: se non si carica, le pizze si ordinano lo stesso
   categorie = cm.error ? [] : cm.data || []; prodotti = pr.error ? [] : (pr.data || []).filter(x => categorie.some(c => c.id === x.categoria_id));
   // tieni nel carrello solo ciò che esiste ancora
@@ -239,10 +243,12 @@ function vListinoBox() {
   for (const p of vis) { const c = p.categoria || ''; let g = gruppi.find(x => x.c === c); if (!g) gruppi.push(g = { c, pp: [] }); g.pp.push(p); }
   if (!vis.length) return `<div class="empty">${q ? 'Nessuna pizza con “' + esc(cercaPizza.trim()) + '”.' : 'Il listino è vuoto.'}</div>`;
   if (!gruppi.some(g => g.c)) return `<div class="cards">${vis.map(cartaPizza).join('')}</div>`;
-  return gruppi.map((g, i) => `<h3 class="cat-h" id="cat-${i}">${esc(g.c || 'Altre pizze')} <span class="muted">${g.pp.length}</span></h3><div class="cards">${g.pp.map(cartaPizza).join('')}</div>`).join('');
+  const tutte = catPizze();
+  return gruppi.map(g => `<h3 class="cat-h" id="cat-${tutte.indexOf(g.c)}">${esc(g.c || 'Altre pizze')} <span class="muted">${g.pp.length}</span></h3><div class="cards">${g.pp.map(cartaPizza).join('')}</div>`).join('');
 }
+const catPizze = () => { const cc = []; for (const p of pizze) { const c = p.categoria || ''; if (!cc.includes(c)) cc.push(c); } return cc; };
 function vCategorieNav() {
-  const cc = []; for (const p of pizze) { const c = p.categoria || ''; if (!cc.includes(c)) cc.push(c); }
+  const cc = catPizze();
   if (!cc.some(Boolean)) return '';
   return `<nav class="cat-nav" aria-label="Categorie del listino">${cc.map((c, i) => `<button class="chip" data-act="vaiCat" data-i="${i}">${esc(c || 'Altre pizze')}</button>`).join('')}</nav>`;
 }

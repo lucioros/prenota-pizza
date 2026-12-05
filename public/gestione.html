@@ -406,6 +406,8 @@ async function caricaImpostazioni() {
   const [cm, pr] = await Promise.all([sb.from('categorie_menu').select('*').eq('pizzeria_id', P.id).order('ordine').order('creato_il'),
     sb.from('prodotti').select('*').eq('pizzeria_id', P.id).order('ordine').order('creato_il')]);
   D.categorie_menu = cm.data || []; D.prodotti = pr.data || [];
+  const cp = await sb.from('categorie_pizze').select('*').eq('pizzeria_id', P.id).order('ordine').order('creato_il');
+  D.categorie_pizze = cp.data || [];
 }
 const ingrDi = id => D.pi.filter(x => x.pizza_id === id).map(x => x.ingrediente_id);
 const nomeIngr = id => D.ingredienti.find(g => g.id === id)?.nome || '';
@@ -449,7 +451,9 @@ function vImp() {
   const cellaPrezzo = (k, id, v, f) => `<td><input type="number" step="any" inputmode="decimal" min="0" data-prezzo="${k}" data-id="${id}" data-f="${f.id}" value="${v}" placeholder="non si fa" aria-label="prezzo ${esc(f.nome)}" style="min-width:76px"></td>`;
   // una pizza con il listino scritto: il formato lasciato vuoto non si fa
   const prezzoCella = (p, f) => p.prezzi && Object.keys(p.prezzi).length && p.prezzi[f.id] == null ? '' : prezzoDi(p.prezzi, p.prezzo, f);
-  const pizze = D.pizze.map(p => { const ii = ingrDi(p.id); return `<tr><td style="width:56px"><span class="pz-mini">${pizzaSVG(ii.map(id => D.ingredienti.find(g => g.id === id)), { seme: p.id, rossa: /pomodoro/i.test(P.descrizione_base || ''), titolo: p.nome })}</span></td>${cell('pizze', p, 'nome')}<td><input type="text" list="cat-pizze" id="pizze-${p.id}-categoria" data-t="pizze" data-id="${p.id}" data-f="categoria" data-null value="${esc(p.categoria || '')}" maxlength="40" placeholder="es. Pizze piccanti" aria-label="categoria di ${esc(p.nome)}" style="min-width:150px"></td>${fListino.map(f => cellaPrezzo('pz', p.id, prezzoCella(p, f), f)).join('')}
+  const posCat = id => { const k = D.categorie_pizze.findIndex(c => c.id === id); return k < 0 ? 1e6 : k; };
+  const pizze = [...D.pizze].sort((a, b) => posCat(a.categoria_id) - posCat(b.categoria_id) || a.ordine - b.ordine).map(p => { const ii = ingrDi(p.id); return `<tr><td style="width:56px"><span class="pz-mini">${pizzaSVG(ii.map(id => D.ingredienti.find(g => g.id === id)), { seme: p.id, rossa: /pomodoro/i.test(P.descrizione_base || ''), titolo: p.nome })}</span></td>${cell('pizze', p, 'nome')}<td><select id="pizze-${p.id}-categoria_id" data-t="pizze" data-id="${p.id}" data-f="categoria_id" data-null aria-label="categoria di ${esc(p.nome)}" style="min-width:150px">
+      <option value="">Senza categoria</option>${D.categorie_pizze.map(c => `<option value="${c.id}" ${p.categoria_id === c.id ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</select></td>${fListino.map(f => cellaPrezzo('pz', p.id, prezzoCella(p, f), f)).join('')}
     <td style="min-width:240px"><span class="pi-list" style="font-size:13px">${ii.map(id => esc(nomeIngr(id))).join(', ') || '<span class="muted">Solo base</span>'}</span>
       <details><summary>Modifica ingredienti</summary><div class="chips">${D.ingredienti.map(g => `<button class="chip" data-act="pizIngr" data-p="${p.id}" data-g="${g.id}" aria-pressed="${ii.includes(g.id)}"><span class="ic" aria-hidden="true">${icona(g)}</span>${esc(g.nome)}</button>`).join('')}</div></details></td>
     ${cell('pizze', p, 'attiva', 'checkbox')}${del('pizze', p)}</tr>`; }).join('');
@@ -494,10 +498,9 @@ function vImp() {
       <div class="tbl-wrap"><table><thead><tr><th>Nome</th><th>Preparazione (min)</th><th>Cottura (min)</th><th>Posti nel forno</th><th>× aggiunte</th><th>Gusti, fino a</th><th>Suppl. più gusti €</th><th>Attivo</th><th></th></tr></thead><tbody>${formati}</tbody></table></div>
       <p class="muted" style="font-size:13px">Gusti: ogni pizza ha almeno un gusto. Qui scegli fino a quanti gusti il cliente può metterne in una pizza di quel formato: con 1 resta intera, con 2 è metà e metà, con 4 il cliente sceglie da 1 a 4 gusti. Il supplemento più gusti si aggiunge al prezzo quando il cliente sceglie 2 o più gusti, e il cliente lo vede prima di ordinare.</p>
       <button class="ghost add" data-act="add" data-t="formati">+ Aggiungi formato</button></section>`,
-    listino: () => `<section class="set-sec"><h2 class="sec-h">Pizze del listino</h2>
-      <p class="muted">Il prezzo di ogni pizza in ciascun formato. Il cliente vede il prezzo del formato che sceglie. Se una pizza non si fa in un formato (per esempio il calzone in famiglia), cancella quel prezzo: il cliente non potrà sceglierlo. La categoria raggruppa le pizze nella pagina ordini, come sul menu: scrivi la stessa categoria per le pizze che vanno insieme.</p>
+    listino: () => `${vCategoriePizze()}<section class="set-sec"><h2 class="sec-h">Pizze del listino</h2>
+      <p class="muted">Il prezzo di ogni pizza in ciascun formato. Il cliente vede il prezzo del formato che sceglie. Se una pizza non si fa in un formato (per esempio il calzone in famiglia), cancella quel prezzo: il cliente non potrà sceglierlo. Nella colonna Categoria scegli il gruppo in cui la pizza compare nella pagina ordini.</p>
       <div class="tbl-wrap"><table><thead><tr><th></th><th>Pizza</th><th>Categoria</th>${fListino.map(f => `<th>${esc(f.nome)} €</th>`).join('')}<th>Ingredienti oltre la base</th><th>In listino</th><th></th></tr></thead><tbody>${pizze}</tbody></table></div>
-      <datalist id="cat-pizze">${[...new Set(D.pizze.map(p => p.categoria).filter(Boolean))].map(c => `<option value="${esc(c)}">`).join('')}</datalist>
       <button class="ghost add" data-act="add" data-t="pizze">+ Aggiungi pizza</button></section>
       <section class="set-sec"><h2 class="sec-h">Pizza personalizzata</h2>
       <p class="muted">Il cliente parte da questa base e aggiunge gli ingredienti che vuole.</p>
@@ -563,6 +566,23 @@ function vPagamenti() {
 }
 
 /* ---------- altro menu: tavola calda, bevande, dolci… ---------- */
+// frecce per cambiare l'ordine di una riga dentro la sua lista
+const frecce = (t, lista, row) => { const k = lista.indexOf(row); return `<span class="frecce"><button class="ghost small" data-act="sposta" data-t="${t}" data-id="${row.id}" data-dir="-1" ${k === 0 ? 'disabled' : ''} aria-label="Sposta su">↑</button><button class="ghost small" data-act="sposta" data-t="${t}" data-id="${row.id}" data-dir="1" ${k === lista.length - 1 ? 'disabled' : ''} aria-label="Sposta giù">↓</button></span>`; };
+function vCategoriePizze() {
+  const L = D.categorie_pizze;
+  const righe = L.map(c => {
+    const n = D.pizze.filter(p => p.categoria_id === c.id).length;
+    const sure = conferma === c.id;
+    return `<tr><td style="width:84px">${frecce('categorie_pizze', L, c)}</td>
+      <td><input type="text" id="categorie_pizze-${c.id}-nome" data-t="categorie_pizze" data-id="${c.id}" data-f="nome" value="${esc(c.nome)}" maxlength="40" aria-label="Nome della categoria"></td>
+      <td class="muted" style="white-space:nowrap">${n === 1 ? '1 pizza' : n + ' pizze'}</td>
+      <td class="c"><button class="del ${sure ? 'sure' : ''}" data-act="del" data-t="categorie_pizze" data-id="${c.id}" aria-label="Elimina la categoria ${esc(c.nome)}">${sure ? (n ? `Eliminare? Le ${n} pizze restano senza categoria` : 'Eliminare?') : '×'}</button></td></tr>`;
+  }).join('');
+  return `<section class="set-sec"><h2 class="sec-h">Categorie delle pizze</h2>
+    <p class="muted">I gruppi del listino, come sul menu cartaceo (Classiche, Bianche, Piccanti…). Il cliente li vede in quest'ordine: usa le frecce per spostarli. Per rinominare una categoria scrivi il nuovo nome e lascia il campo. Se elimini una categoria, le sue pizze restano nel listino senza categoria.</p>
+    ${L.length ? `<div class="tbl-wrap"><table><thead><tr><th>Ordine</th><th>Categoria</th><th>Pizze</th><th></th></tr></thead><tbody>${righe}</tbody></table></div>` : '<div class="empty">Nessuna categoria: le pizze compaiono in un unico elenco.</div>'}
+    <button class="ghost add" data-act="add" data-t="categorie_pizze">+ Aggiungi categoria</button></section>`;
+}
 function vAltroMenu() {
   const cell = (t, row, f, type = 'text', extra = '') => type === 'checkbox'
     ? `<td class="c"><input type="checkbox" id="${t}-${row.id}-${f}" data-t="${t}" data-id="${row.id}" data-f="${f}" ${row[f] ? 'checked' : ''} aria-label="${f}"></td>`
@@ -577,7 +597,8 @@ function vAltroMenu() {
         ${D.reparti.length ? `<div class="field" style="min-width:150px"><label class="label" for="categorie_menu-${c.id}-reparto_id">Reparto</label><select id="categorie_menu-${c.id}-reparto_id" data-t="categorie_menu" data-id="${c.id}" data-f="reparto_id" data-null>
           <option value="">Banco, con l'ordine</option>${D.reparti.map(r => `<option value="${r.id}" ${c.reparto_id === r.id ? 'selected' : ''}>${esc((r.icona ? r.icona + ' ' : '') + r.nome)}</option>`).join('')}</select></div>` : ''}
         <label class="check"><input type="checkbox" id="categorie_menu-${c.id}-attiva" data-t="categorie_menu" data-id="${c.id}" data-f="attiva" ${c.attiva ? 'checked' : ''}> Nel menu</label>
-        ${del('categorie_menu', c, 'Eliminare la categoria e i suoi prodotti?')}
+        ${frecce('categorie_menu', D.categorie_menu, c)}
+        <button class="del ${conferma === c.id ? 'sure' : ''}" data-act="del" data-t="categorie_menu" data-id="${c.id}" style="font-size:13px;font-weight:600;white-space:nowrap">${conferma === c.id ? (ps.length ? `Eliminare la categoria e i suoi ${ps.length} prodotti?` : 'Eliminare la categoria?') : 'Elimina categoria'}</button>
       </div>
       ${ps.length ? `<div class="tbl-wrap"><table><thead><tr><th>Nome</th><th>Descrizione (facoltativa)</th><th>Prezzo €</th><th>Allergeni</th><th>Disponibile</th><th></th></tr></thead><tbody>
         ${ps.map(p => `<tr>${cell('prodotti', p, 'nome', 'text', 'maxlength="60"')}${cell('prodotti', p, 'descrizione', 'text', 'maxlength="200" placeholder="Facoltativa"')}${cell('prodotti', p, 'prezzo', 'number', 'min="0"')}<td>${bottoneAllergeni('prodotti', p)}</td>${cell('prodotti', p, 'disponibile', 'checkbox')}<td class="c">${del('prodotti', p, 'Elimina?')}</td></tr>`).join('')}
@@ -586,7 +607,7 @@ function vAltroMenu() {
     </div>`;
   }).join('');
   return `<section class="set-sec"><h2 class="sec-h">Altro menu</h2>
-    <p class="muted">Oltre alle pizze puoi vendere quello che vuoi: tavola calda, fritti, bevande, dolci. Crea una categoria, poi aggiungi i prodotti con il loro prezzo. Nell'app compaiono sotto il listino delle pizze, nello stesso ordine. Togli la spunta "Disponibile" quando un prodotto finisce.</p>
+    <p class="muted">Oltre alle pizze puoi vendere quello che vuoi: tavola calda, fritti, bevande, dolci. Crea una categoria, poi aggiungi i prodotti con il loro prezzo. Per rinominare una categoria scrivi nel campo Categoria e lascialo; le frecce cambiano l'ordine. Nell'app compaiono sotto il listino delle pizze, nello stesso ordine. Togli la spunta "Disponibile" quando un prodotto finisce.</p>
     <p class="muted" style="font-size:13px">Questi prodotti non occupano il forno e non danno timbri della tessera: si preparano insieme alle pizze dell'ordine.</p>
     <div class="cat-list">${cats || '<div class="empty">Nessuna categoria. Aggiungi la prima, per esempio Tavola calda o Bevande.</div>'}</div>
     <button class="ghost add" data-act="add" data-t="categorie_menu">+ Aggiungi categoria</button></section>
@@ -1145,6 +1166,7 @@ async function salva(t, id, patch) {
 const NUOVI = {
   formati: () => ({ nome: 'Nuovo formato', preparazione: 2, minuti: 6, posti: 1, supplemento: 0, moltiplicatore_aggiunte: 1, gusti_min: 1, gusti_max: 1, ordine: D.formati.length + 1 }),
   categorie_menu: () => ({ nome: 'Nuova categoria', ordine: D.categorie_menu.length + 1 }),
+  categorie_pizze: () => ({ nome: 'Nuova categoria', ordine: (D.categorie_pizze.at(-1)?.ordine || 0) + 1 }),
   prodotti: d => ({ categoria_id: d.c, nome: 'Nuovo prodotto', prezzo: 1, ordine: D.prodotti.filter(p => p.categoria_id === d.c).length + 1 }),
   impasti: () => ({ nome: 'Nuovo impasto', sovrapprezzo: 0, ordine: D.impasti.length + 1 }),
   ingredienti: () => ({ nome: 'Nuovo ingrediente', categoria: 'Extra', prezzo: 1, ordine: D.ingredienti.length + 1 }),
@@ -1408,6 +1430,16 @@ const ACT = {
     D[d.t].push(data); if (d.t === 'reparti') reparti = D.reparti; if (d.t === 'rider') riders = D.rider; render();
     const el = document.getElementById(`${d.t}-${data.id}-${d.t === 'codici_sconto' ? 'codice' : 'nome'}`); el?.focus(); el?.select();
   },
+  sposta: async d => {
+    const L = D[d.t], k = L.findIndex(x => x.id === d.id), j = k + +d.dir;
+    if (k < 0 || j < 0 || j >= L.length) return;
+    [L[k], L[j]] = [L[j], L[k]];
+    const cambi = L.map((x, i) => ({ x, o: i + 1 })).filter(({ x, o }) => x.ordine !== o);
+    cambi.forEach(({ x, o }) => { x.ordine = o; }); render();
+    const rr = await Promise.all(cambi.map(({ x, o }) => sb.from(d.t).update({ ordine: o }).eq('id', x.id)));
+    const e = rr.find(r => r.error); if (e) return toast('Ordine non salvato: ' + msgErr(e.error), true);
+    toast('Ordine salvato');
+  },
   del: async d => {
     if (conferma !== d.id) { conferma = d.id; return render(); }
     conferma = null;
@@ -1422,6 +1454,7 @@ const ACT = {
     if (d.t === 'rider') riders = D.rider;
     if (d.t === 'ingredienti') D.pi = D.pi.filter(x => x.ingrediente_id !== d.id);
     if (d.t === 'categorie_menu') D.prodotti = D.prodotti.filter(x => x.categoria_id !== d.id);
+    if (d.t === 'categorie_pizze') D.pizze.forEach(p => { if (p.categoria_id === d.id) p.categoria_id = null; });
     render(); toast('Eliminato');
   },
   pizIngr: async (d, el) => {
@@ -1540,7 +1573,7 @@ document.addEventListener('change', async e => {
     return;
   }
   if (!t.dataset.t) return;
-  if (t.dataset.null !== undefined && t.value === '') { const ok = await salva(t.dataset.t, t.dataset.id, { [t.dataset.f]: null }); if (ok) { const row = D[t.dataset.t].find(x => x.id === t.dataset.id); if (row) row[t.dataset.f] = null; } return; }
+  if (t.dataset.null !== undefined && t.value === '') { const ok = await salva(t.dataset.t, t.dataset.id, { [t.dataset.f]: null }); if (ok) { const row = D[t.dataset.t].find(x => x.id === t.dataset.id); if (row) row[t.dataset.f] = null; if (t.dataset.f === 'categoria_id') render(); } return; }
   if (t.dataset.f === 'codice') t.value = t.value.toUpperCase().replace(/[^A-Z0-9_-]/g, '');
   let val = t.type === 'checkbox' ? t.checked : t.type === 'number' ? parseFloat(String(t.value).replace(',', '.')) : t.value;
   if (t.type === 'number' && !isFinite(val)) { toast('Scrivi un numero', true); return; }
@@ -1554,7 +1587,7 @@ document.addEventListener('change', async e => {
     const { data } = await sb.from('formati').select('gusti_max').eq('id', t.dataset.id).maybeSingle();
     const row = D.formati.find(x => x.id === t.dataset.id); if (row && data) Object.assign(row, data); render();
   }
-  else { const row = D[t.dataset.t].find(x => x.id === t.dataset.id); if (row) row[t.dataset.f] = val; if (t.dataset.f === 'posti' || t.dataset.t === 'forni') render(); }
+  else { const row = D[t.dataset.t].find(x => x.id === t.dataset.id); if (row) row[t.dataset.f] = val; if (t.dataset.f === 'posti' || t.dataset.t === 'forni' || t.dataset.f === 'categoria_id' || t.dataset.t === 'categorie_pizze') render(); }
 });
 // aggiorna i minuti mancanti ogni 30 secondi
 setInterval(() => { if (P && view === 'coda' && !conferma) render(); }, 30000);
