@@ -1006,26 +1006,32 @@ async function caricaSala() {
   salaOrdini = so.error ? [] : so.data.filter(o => !o.pagato);
 }
 const contoTavolo = id => salaOrdini.filter(o => o.tavolo_id === id);
+// un tavolo occupato da almeno ATTESA_MIN minuti senza ordini dopo che si sono seduti: aspetta il cameriere
+const ATTESA_MIN = 5;
+const aspettaOrdine = t => t.stato === 'occupato' && t.stato_dal && Date.now() - new Date(t.stato_dal) >= ATTESA_MIN * MIN
+  && !salaOrdini.some(o => o.tavolo_id === t.id && new Date(o.creato_il) >= new Date(t.stato_dal) - MIN);
 function vPianta() {
   const tt = tavoli.filter(t => t.attivo);
   const righe = Math.max(6, ...tt.map(t => t.y + misura(t)[1] + (tavEdit ? 2 : 0)));
   const nowMs = Date.now();
   const conta = Object.fromEntries(Object.keys(STATI_TAV).map(k => [k, tt.filter(t => t.stato === k).length]));
+  const inAttesa = tt.filter(aspettaOrdine).length;
   const blocchi = tt.map(t => {
     const [w, h] = misura(t), ord = contoTavolo(t.id), tot = ord.reduce((a, o) => a + +o.totale, 0), min = Math.round((nowMs - new Date(t.stato_dal)) / MIN);
-    const info = t.stato === 'prenotato' ? `${t.prenotato_ora ? ora(t.prenotato_ora) + ' · ' : ''}${esc(t.prenotato_nome || '')}`
+    const attesa = !tavEdit && aspettaOrdine(t);
+    const info = attesa ? `<span class="tav-attesa">Da prendere l'ordine</span><span class="tav-attesa">da ${min} min</span>` : t.stato === 'prenotato' ? `${t.prenotato_ora ? ora(t.prenotato_ora) + ' · ' : ''}${esc(t.prenotato_nome || '')}`
       : t.stato === 'libero' ? `${t.posti} posti` : `${t.persone ? t.persone + ' pers. · ' : ''}${min < 1 ? 'adesso' : min < 60 ? min + ' min' : Math.floor(min / 60) + ' h ' + (min % 60) + ' min'}`;
-    return `<button class="tav st-${t.stato} f-${t.forma} ${tavEdit ? 'edit' : ''}" data-tav="${t.id}" ${tavEdit ? '' : `data-act="tavApri" data-id="${t.id}"`}
-      style="left:${t.x / COLONNE * 100}%;top:${t.y / righe * 100}%;width:${w / COLONNE * 100}%;height:${h / righe * 100}%" aria-label="${esc(t.nome)}, ${STATI_TAV[t.stato][0]}">
+    return `<button class="tav st-${t.stato} f-${t.forma} ${tavEdit ? 'edit' : ''} ${attesa ? 'attesa' : ''}" data-tav="${t.id}" ${tavEdit ? '' : `data-act="tavApri" data-id="${t.id}"`}
+      style="left:${t.x / COLONNE * 100}%;top:${t.y / righe * 100}%;width:${w / COLONNE * 100}%;height:${h / righe * 100}%" aria-label="${esc(t.nome)}, ${attesa ? 'aspetta di ordinare da ' + min + ' minuti' : STATI_TAV[t.stato][0]}">
       <b>${esc(t.nome)}</b><span>${info}</span>${tot && !tavEdit ? `<span class="mono">${eur(tot)}</span>` : ''}</button>`;
   }).join('');
   return `<div class="coda-bar"><h1 class="page-h">Sala</h1>
       ${TITOLARE() ? `<button class="${tavEdit ? 'primary' : 'ghost'}" data-act="tavEdit">${tavEdit ? 'Fatto' : 'Sposta i tavoli'}</button>` : ''}</div>
-    <div class="leg-sala">${Object.entries(STATI_TAV).map(([k, [l]]) => `<span class="leg st-${k}"><i></i>${l} <b>${conta[k]}</b></span>`).join('')}</div>
+    <div class="leg-sala">${Object.entries(STATI_TAV).map(([k, [l]]) => `<span class="leg st-${k}"><i></i>${l} <b>${conta[k]}</b></span>`).join('')}${inAttesa ? `<span class="leg leg-attesa"><i></i>Aspettano l'ordine <b>${inAttesa}</b></span>` : ''}</div>
     ${tavEdit ? '<p class="muted" style="margin:0;font-size:13px">Trascina i tavoli dove sono davvero in sala. Posti e forma si cambiano in Impostazioni → Sala e tavoli.</p>' : ''}
     ${tt.length ? `<div class="pianta ${tavEdit ? 'edit' : ''}" id="pianta" style="aspect-ratio:${COLONNE} / ${righe}">${blocchi}</div>`
       : '<div class="empty">Nessun tavolo attivo. Aggiungili in Impostazioni → Sala e tavoli.</div>'}
-    <p class="muted" style="font-size:13px;margin:0">Quando arriva un ordine dal QR il tavolo diventa occupato da solo. Tocca un tavolo per cambiarne lo stato, vedere il conto o ordinare per i clienti.</p>`;
+    <p class="muted" style="font-size:13px;margin:0">Quando i clienti si siedono segna il tavolo Occupato: se dopo ${ATTESA_MIN} minuti non ha ancora ordinato, lampeggia con "Da prendere l'ordine". Quando arriva un ordine dal QR il tavolo diventa occupato da solo. Tocca un tavolo per cambiarne lo stato, vedere il conto o ordinare per i clienti.</p>`;
 }
 function renderTavolo() {
   let m = $('#modal3'); if (!m) { m = document.createElement('div'); m.id = 'modal3'; document.body.appendChild(m); }

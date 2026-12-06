@@ -657,3 +657,10 @@ header[hidden]{display:none}
 .cat-pz-titolo:hover{color:var(--accent)}
 .cat-pz-nome{border-color:var(--line)!important;background:var(--bg)!important}
 .mon-alle{white-space:nowrap;font-size:.7em;opacity:.75;font-weight:500;margin-left:6px}
+.tav.attesa{animation:tav-attesa 1.2s ease-in-out infinite}
+.tav.attesa::before{border-color:#d9480f!important;border-width:3px!important}
+.tav-attesa{display:block;font-weight:700;color:#b8400b;line-height:1.2;white-space:normal}
+@keyframes tav-attesa{50%{opacity:.55}}
+@media (prefers-reduced-motion:reduce){.tav.attesa{animation:none}}
+.leg-attesa i{background:#d9480f!important;border-color:#d9480f!important}
+.leg-attesa{color:#b8400b;font-weight:600}
