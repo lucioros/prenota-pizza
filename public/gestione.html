@@ -608,7 +608,7 @@ function vAltroMenu() {
     : `<td><input type="${type}" id="${t}-${row.id}-${f}" data-t="${t}" data-id="${row.id}" data-f="${f}" value="${esc(row[f] ?? '')}" ${type === 'number' ? 'step="any" inputmode="decimal"' : ''} ${extra} aria-label="${f}"></td>`;
   const del = (t, row, label) => `<button class="del ${conferma === row.id ? 'sure' : ''}" data-act="del" data-t="${t}" data-id="${row.id}" aria-label="Elimina">${conferma === row.id ? label : '×'}</button>`;
   const cats = D.categorie_menu.map(c => {
-    const ps = D.prodotti.filter(p => p.categoria_id === c.id);
+    const ps = D.prodotti.filter(p => p.categoria_id === c.id), rep = D.reparti.find(r => r.id === c.reparto_id);
     return `<div class="panel cat-menu">
       <div class="cat-h">
         <div class="field" style="width:70px"><label class="label" for="categorie_menu-${c.id}-icona">Icona</label><input id="categorie_menu-${c.id}-icona" data-t="categorie_menu" data-id="${c.id}" data-f="icona" data-null value="${esc(c.icona || '')}" maxlength="4" placeholder="🥟" style="text-align:center"></div>
@@ -619,14 +619,15 @@ function vAltroMenu() {
         ${frecce('categorie_menu', D.categorie_menu, c)}
         <button class="del ${conferma === c.id ? 'sure' : ''}" data-act="del" data-t="categorie_menu" data-id="${c.id}" style="font-size:13px;font-weight:600;white-space:nowrap">${conferma === c.id ? (ps.length ? `Eliminare la categoria e i suoi ${ps.length} prodotti?` : 'Eliminare la categoria?') : 'Elimina categoria'}</button>
       </div>
-      ${ps.length ? `<div class="tbl-wrap"><table><thead><tr><th>Nome</th><th>Descrizione (facoltativa)</th><th>Prezzo €</th><th>Allergeni</th><th>Disponibile</th><th></th></tr></thead><tbody>
-        ${ps.map(p => `<tr>${cell('prodotti', p, 'nome', 'text', 'maxlength="60"')}${cell('prodotti', p, 'descrizione', 'text', 'maxlength="200" placeholder="Facoltativa"')}${cell('prodotti', p, 'prezzo', 'number', 'min="0"')}<td>${bottoneAllergeni('prodotti', p)}</td>${cell('prodotti', p, 'disponibile', 'checkbox')}<td class="c">${del('prodotti', p, 'Elimina?')}</td></tr>`).join('')}
+      ${ps.length ? `<div class="tbl-wrap"><table><thead><tr><th>Nome</th><th>Descrizione (facoltativa)</th><th>Prezzo €</th>${rep ? '<th title="Minuti per prepararlo nel suo reparto. Vuoto: quelli del reparto">Minuti</th>' : ''}<th>Allergeni</th><th>Disponibile</th><th></th></tr></thead><tbody>
+        ${ps.map(p => `<tr>${cell('prodotti', p, 'nome', 'text', 'maxlength="60"')}${cell('prodotti', p, 'descrizione', 'text', 'maxlength="200" placeholder="Facoltativa"')}${cell('prodotti', p, 'prezzo', 'number', 'min="0"')}${rep ? `<td><input type="number" id="prodotti-${p.id}-minuti" data-t="prodotti" data-id="${p.id}" data-f="minuti" data-null min="1" max="120" step="1" value="${p.minuti ?? ''}" placeholder="${rep.minuti}" aria-label="Minuti per preparare ${esc(p.nome)}" style="width:76px"></td>` : ''}<td>${bottoneAllergeni('prodotti', p)}</td>${cell('prodotti', p, 'disponibile', 'checkbox')}<td class="c">${del('prodotti', p, 'Elimina?')}</td></tr>`).join('')}
       </tbody></table></div>` : '<p class="muted" style="margin:0">Nessun prodotto in questa categoria.</p>'}
       <button class="ghost small" data-act="add" data-t="prodotti" data-c="${c.id}">+ Aggiungi prodotto</button>
     </div>`;
   }).join('');
   return `<section class="set-sec"><h2 class="sec-h">Altro menu</h2>
     <p class="muted">Oltre alle pizze puoi vendere quello che vuoi: tavola calda, fritti, bevande, dolci. Crea una categoria, poi aggiungi i prodotti con il loro prezzo. Per rinominare una categoria scrivi nel campo Categoria e lascialo; le frecce cambiano l'ordine. Nell'app compaiono sotto il listino delle pizze, nello stesso ordine. Togli la spunta "Disponibile" quando un prodotto finisce.</p>
+    ${D.reparti.length ? `<p class="muted" style="font-size:13px">Nelle categorie preparate da un reparto c'è la colonna Minuti: il tempo per preparare quel prodotto. Se la lasci vuota vale il tempo del reparto (il numero in grigio). Il monitor del reparto dice a che ora iniziare ogni prodotto, così è pronto insieme alle pizze.</p>` : ''}
     <p class="muted" style="font-size:13px">Questi prodotti non occupano il forno e non danno timbri della tessera: si preparano insieme alle pizze dell'ordine.</p>
     <div class="cat-list">${cats || '<div class="empty">Nessuna categoria. Aggiungi la prima, per esempio Tavola calda o Bevande.</div>'}</div>
     <button class="ghost add" data-act="add" data-t="categorie_menu">+ Aggiungi categoria</button></section>
@@ -646,8 +647,8 @@ function vReparti() {
     <td class="c"><button class="del ${conferma === r.id ? 'sure' : ''}" data-act="del" data-t="reparti" data-id="${r.id}" aria-label="Elimina">${conferma === r.id ? 'Elimina?' : '×'}</button></td></tr>`).join('');
   return `<section class="set-sec"><h2 class="sec-h">Reparti e monitor della cucina</h2>
     <p class="muted">Se fritti, bevande o dolci li prepara un'altra persona, crea un reparto e scegli per ogni categoria qui sopra chi la prepara. Le pizze restano sempre al forno.</p>
-    <p class="muted" style="font-size:13px">Ogni reparto ha il suo monitor: apri il link su un tablet o un vecchio telefono vicino alla postazione. Vede solo le sue righe e l'ora in cui iniziarle, calcolata dai minuti di preparazione e da quando escono le pizze dello stesso ordine, così arriva tutto insieme. Si tocca una riga quando è pronta; sul cartellino della coda il banco vede i pallini di ogni reparto. Se un reparto ha una stampante, in Stampa scegli le comande per reparto.</p>
-    ${D.reparti.length ? `<div class="tbl-wrap"><table><thead><tr><th>Icona</th><th>Reparto</th><th>Minuti per prepararlo</th><th>Monitor</th><th></th></tr></thead><tbody>${righe}</tbody></table></div>
+    <p class="muted" style="font-size:13px">Ogni reparto ha il suo monitor: apri il link su un tablet o un vecchio telefono vicino alla postazione. Vede solo le sue righe e l'ora in cui iniziarle, calcolata dai minuti di preparazione e da quando escono le pizze dello stesso ordine, così arriva tutto insieme. Se un prodotto ha bisogno di un tempo diverso (le patatine 4 minuti, i supplì 6), scrivilo nella colonna Minuti del prodotto, qui sopra. Si tocca una riga quando è pronta; sul cartellino della coda il banco vede i pallini di ogni reparto. Se un reparto ha una stampante, in Stampa scegli le comande per reparto.</p>
+    ${D.reparti.length ? `<div class="tbl-wrap"><table><thead><tr><th>Icona</th><th>Reparto</th><th>Minuti di solito</th><th>Monitor</th><th></th></tr></thead><tbody>${righe}</tbody></table></div>
       <p class="muted" style="font-size:12px">Il link del monitor funziona senza password: dallo solo a chi lavora in quel reparto. Se lo perdi, elimina il reparto e crealo di nuovo.</p>` : ''}
     <button class="ghost add" data-act="add" data-t="reparti">+ Aggiungi reparto</button></section>`;
 }
@@ -1617,7 +1618,7 @@ document.addEventListener('change', async e => {
     const { data } = await sb.from('formati').select('gusti_max').eq('id', t.dataset.id).maybeSingle();
     const row = D.formati.find(x => x.id === t.dataset.id); if (row && data) Object.assign(row, data); render();
   }
-  else { const row = D[t.dataset.t].find(x => x.id === t.dataset.id); if (row) row[t.dataset.f] = val; if (t.dataset.f === 'categoria_id') toast('Spostata in ' + (D.categorie_pizze.find(c => c.id === val)?.nome || 'altra categoria')); if (t.dataset.f === 'posti' || t.dataset.t === 'forni' || t.dataset.f === 'categoria_id' || t.dataset.t === 'categorie_pizze') { if (t.dataset.t === 'categorie_pizze') catRinomina = null; render(); } }
+  else { const row = D[t.dataset.t].find(x => x.id === t.dataset.id); if (row) row[t.dataset.f] = val; if (t.dataset.f === 'categoria_id') toast('Spostata in ' + (D.categorie_pizze.find(c => c.id === val)?.nome || 'altra categoria')); if (t.dataset.f === 'posti' || t.dataset.t === 'forni' || t.dataset.f === 'categoria_id' || t.dataset.t === 'categorie_pizze' || t.dataset.t === 'reparti') { if (t.dataset.t === 'categorie_pizze') catRinomina = null; render(); } }
 });
 // aggiorna i minuti mancanti ogni 30 secondi
 setInterval(() => { if (P && view === 'coda' && !conferma) render(); }, 30000);

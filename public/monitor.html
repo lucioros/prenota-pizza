@@ -46,7 +46,7 @@ function render() {
       <div class="mon-h"><span class="mon-n">#${o.numero}</span><span>${dove}</span></div>
       <div class="mon-c">${esc(o.nome)}${o.uscita_pizze ? ` · pizze fuori alle <b class="mono">${ora(o.uscita_pizze)}</b>` : ` · ritiro <b class="mono">${ora(o.ritiro)}</b>`}</div>
       ${quando}
-      <div class="mon-r">${o.righe.map(r => `<button class="mon-riga ${r.pronto ? 'ok' : ''}" data-act="riga" data-id="${r.id}" data-v="${r.pronto ? '' : '1'}">${r.pronto ? '✓ ' : ''}${esc(r.testo)}</button>`).join('')}</div>
+      <div class="mon-r">${o.righe.map(r => `<button class="mon-riga ${r.pronto ? 'ok' : ''}" data-act="riga" data-id="${r.id}" data-v="${r.pronto ? '' : '1'}">${r.pronto ? '✓ ' : ''}${esc(r.testo)}${!r.pronto && r.inizio && Math.abs(new Date(r.inizio) - new Date(o.inizio)) >= MIN ? ` <small class="mon-alle">alle ${ora(r.inizio)}</small>` : ''}</button>`).join('')}</div>
     </article>`;
   };
   $('#main').innerHTML = (errore ? `<div class="avviso">${esc(errore)}</div>` : '') + (M.ordini.length ? `<div class="mon-grid">${M.ordini.map(card).join('')}</div>`

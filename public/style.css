@@ -656,3 +656,4 @@ header[hidden]{display:none}
 .cat-pz-apri{width:34px;height:34px}
 .cat-pz-titolo:hover{color:var(--accent)}
 .cat-pz-nome{border-color:var(--line)!important;background:var(--bg)!important}
+.mon-alle{white-space:nowrap;font-size:.7em;opacity:.75;font-weight:500;margin-left:6px}
