@@ -54,6 +54,8 @@ async function avvio() {
   const r = ruoli.find(x => x.pizzerie.slug === SLUG) || ruoli[0];
   P = r ? r.pizzerie : null; RUOLO = r ? r.ruolo : null;
   if (P) { setTimeout(autoStampa, 1500); await Promise.all([caricaOrdini(), caricaAddetti(), TITOLARE() ? caricaImpostazioni() : null, caricaAbbonamento(), TITOLARE() ? caricaTotem() : null]); ascolta(); }
+  // il cameriere torna dalla pagina ordini del tavolo direttamente sulla mappa della sala
+  if (P && params.get('v') === 'sala' && P.servizio_tavolo) { view = 'sala'; await caricaSala(); history.replaceState(null, '', location.pathname); }
   sb.rpc('sono_admin').then(r => { IS_ADMIN = !!r.data; if (IS_ADMIN) render(); });
   render();
   const ab = params.get('abbonamento');
@@ -1054,7 +1056,7 @@ function renderTavolo() {
         <div class="acts"><button class="primary" data-act="tavPaga" data-inc="contanti">💶 Pagato in contanti</button><button class="primary" data-act="tavPaga" data-inc="pos">💳 Pagato con POS</button></div>
         <p class="muted" style="font-size:12px;margin:0">Per dividere il conto tra i commensali apri l'ordine dal QR del tavolo: c'è "Dividi il conto".</p>`
       : '<p class="muted" style="margin:0">Nessun ordine da incassare.</p>'}</div>
-    ${P.servizio_tavolo && t.attivo ? `<a class="ghost btn-link" href="./?p=${encodeURIComponent(P.slug)}&tavolo=${encodeURIComponent(t.codice)}" target="_blank" rel="noopener">+ Ordina per questo tavolo</a>` : ''}
+    ${P.servizio_tavolo && t.attivo ? `<a class="primary btn-link" href="./?p=${encodeURIComponent(P.slug)}&tavolo=${encodeURIComponent(t.codice)}&cameriere=1">+ Ordina per questo tavolo</a>` : ''}
   </div></div>`;
 }
 async function tavStato(id, stato, extra = {}) {

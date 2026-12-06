@@ -664,3 +664,4 @@ header[hidden]{display:none}
 @media (prefers-reduced-motion:reduce){.tav.attesa{animation:none}}
 .leg-attesa i{background:#d9480f!important;border-color:#d9480f!important}
 .leg-attesa{color:#b8400b;font-weight:600}
+.cam-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}

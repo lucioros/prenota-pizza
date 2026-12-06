@@ -31,7 +31,10 @@ const TOTEM_KEY = params.get('totem') || '', TOTEM = !!TOTEM_KEY && TOTEM_KEY !=
 const BANCO = !TOTEM && params.get('banco') === '1' && !params.get('tavolo'); let canaleBanco = 'telefono';
 // al tavolo: il QR sul tavolo apre ?p=…&tavolo=CODICE
 const TAV_COD = params.get('tavolo'); let TAVOLO = null;
-const CHIAVE_ULTIMO = 'pz_ultimo_' + SLUG + (TAV_COD ? '_tavolo' : '');
+// il cameriere ordina per il tavolo dalla mappa della sala: niente nome, e dopo l'invio torna alla sala
+let CAMERIERE = !!TAV_COD && params.get('cameriere') === '1';
+const tornaSala = () => location.assign('gestione.html?v=sala');
+const CHIAVE_ULTIMO = 'pz_ultimo_' + SLUG + (TAV_COD ? '_tavolo' : '') + (params.get('cameriere') === '1' ? '_cameriere' : '');
 // ?segui=ID: il cliente del totem segue il suo ordine dal telefono
 const SEGUI = params.get('segui');
 if (SEGUI && /^[0-9a-f-]{36}$/i.test(SEGUI)) lsSet(CHIAVE_ULTIMO, { id: SEGUI });
@@ -40,7 +43,7 @@ let cart = [], B = null, done = null, cliente = { nome: '', cognome: '', tel: ''
 let pagScelta = 'online', pagCons = 'carta', ritorno = null;
 // fedeltà: scheda del cliente trovata dal telefono e scelte fatte nel carrello
 let scheda = null, schedaTel = '', fid = { salva: true, consenso: false, consensoToccato: false, codice: '', amico: params.get('invito') || '', usaPremio: false };
-let stimaRes = null, stimaSeq = 0, ultimo = (TOTEM || BANCO) ? null : (SEGUI ? { id: SEGUI } : lsGet(CHIAVE_ULTIMO)), statoUltimo = null, avvisi = false, ultimoAvviso = '';
+let stimaRes = null, stimaSeq = 0, ultimo = (TOTEM || BANCO || CAMERIERE) ? null : (SEGUI ? { id: SEGUI } : lsGet(CHIAVE_ULTIMO)), statoUltimo = null, avvisi = false, ultimoAvviso = '';
 
 // come paga il cliente: al totem sempre alla cassa, senza Stripe attivo solo al ritiro
 const modoPag = () => (TOTEM || TAV_COD || BANCO || !P.pagamenti_attivi) ? 'no' : P.pagamento_online;
@@ -166,6 +169,7 @@ async function carica() {
     const t = await sb.rpc('tavolo_info', { p_pizzeria: P.id, p_codice: TAV_COD });
     if (!t.data) { $('#brand').textContent = P.nome; $('#main').innerHTML = '<div class="empty" style="margin-top:24px">Questo tavolo non è attivo per gli ordini dal telefono. Chiedi pure al personale.</div>'; return; }
     TAVOLO = t.data.nome;
+    if (CAMERIERE) { const st = await sb.rpc('is_staff', { p_pizzeria: P.id }); CAMERIERE = !st.error && !!st.data; }
   }
   const [f, i, g, z, cm, pr, cp] = await Promise.all([
     sb.from('formati').select('*').eq('pizzeria_id', P.id).eq('attivo', true).order('ordine'),
@@ -197,7 +201,7 @@ function render() {
   document.title = P.nome;
   $('#brand').textContent = P.nome;
   logoPizzeria(P, { banner: true });
-  $('#modo').textContent = BANCO ? 'Ordine preso dalla pizzeria' : TAV_COD ? 'Ordina al tavolo · ' + TAVOLO : TOTEM ? 'Ordina qui' : consegnaAttiva() ? 'Asporto e consegna a domicilio' : 'Ordina da asporto';
+  $('#modo').textContent = BANCO ? 'Ordine preso dalla pizzeria' : CAMERIERE ? 'Ordine del cameriere' : TAV_COD ? 'Ordina al tavolo · ' + TAVOLO : TOTEM ? 'Ordina qui' : consegnaAttiva() ? 'Asporto e consegna a domicilio' : 'Ordina da asporto';
   $('#tabs').innerHTML = BANCO ? `<a class="tab" href="gestione.html">← Coda forno</a>` : '';
   if (BANCO) $('#banner').hidden = true; document.body.classList.toggle('banco', BANCO);
   document.querySelector('header').hidden = !$('#banner').hidden; document.body.classList.toggle('senza-testa', !$('#banner').hidden);
@@ -259,6 +263,8 @@ function vOrdina() {
     <section style="min-width:0">
       <div class="hero"><div>
       ${BANCO ? `<h1 class="page-h">Nuovo ordine</h1><p class="muted" style="margin:0">Cerca il cliente per cognome o numero: se ha già ordinato trovi il nome, il telefono e le sue pizze. L'orario tiene conto di tutto quello che è già in forno.</p>`
+      : CAMERIERE ? `<div class="cam-bar"><h1 class="page-h">Ordine per ${esc(TAVOLO)}</h1><a class="ghost btn-link" href="gestione.html?v=sala">← Sala</a></div>
+      <p class="muted" style="margin:0">Scegli le pizze per il tavolo e invia: l'ordine entra in coda con il nome del tavolo e torni alla mappa della sala.</p>`
       : TAV_COD ? `<h1 class="page-h">Benvenuti! Ordinate dal tavolo</h1>
       <p class="muted" style="margin:0">Siete al <b>${esc(TAVOLO)}</b>. Scegliete le pizze: appena sono pronte ve le portiamo noi. Si paga alla cassa.</p>` : `
       <h1 class="page-h">${sv.aperto ? 'Cosa vi prepariamo?' : consegnaAttiva() ? 'Ordina ora, ritira o te la portiamo' : 'Ordina ora e sai già quando ritirarla'}</h1>
@@ -408,10 +414,10 @@ function vCarrello() {
       <button class="opt" data-act="canaleBanco" data-v="banco" aria-pressed="${canaleBanco === 'banco'}">🧾 Al banco</button></div></div>` : ''}
     ${vModo()}
     ${BANCO ? `<div class="field cerca-cli-b"><label class="label" for="c-cerca">Cerca il cliente: cognome, nome o numero</label><input id="c-cerca" type="search" autocomplete="off" placeholder="Rossi, Mario Ro, 333 41…" value="${esc(cercaTesto)}"><div id="cerca-ris" class="cerca-ris">${vCercaRis()}</div></div>` + telF + '<div id="fid-info">' + vFid() + '</div>' : ''}
-    ${TAV_COD ? `<div class="field"><label class="label" for="c-nome">Nome (facoltativo)</label><input id="c-nome" data-c="nome" value="${esc(cliente.nome)}" autocomplete="given-name" maxlength="60"></div>`
+    ${CAMERIERE ? '' : TAV_COD ? `<div class="field"><label class="label" for="c-nome">Nome (facoltativo)</label><input id="c-nome" data-c="nome" value="${esc(cliente.nome)}" autocomplete="given-name" maxlength="60"></div>`
       : `<div class="nome-cognome"><div class="field"><label class="label" for="c-nome">Nome</label><input id="c-nome" data-c="nome" value="${esc(cliente.nome)}" autocomplete="given-name" maxlength="29" required></div>
       <div class="field"><label class="label" for="c-cognome">Cognome${CONS() ? ', come sul citofono' : BANCO ? ' (facoltativo)' : ''}</label><input id="c-cognome" data-c="cognome" value="${esc(cliente.cognome)}" autocomplete="${BANCO ? 'off' : 'family-name'}" maxlength="30" ${BANCO && !CONS() ? '' : 'required'}></div></div>`}
-    ${TAV_COD ? '<p class="muted" style="margin:0;font-size:13px">Al tavolo non si raccolgono timbri e non valgono le offerte: sono personali, e un tavolo ordina per più persone.</p>' : ''}
+    ${TAV_COD && !CAMERIERE ? '<p class="muted" style="margin:0;font-size:13px">Al tavolo non si raccolgono timbri e non valgono le offerte: sono personali, e un tavolo ordina per più persone.</p>' : ''}
     ${CONS() ? vIndirizzo() : ''}
     ${BANCO || ((TOTEM || TAV_COD) && !fedeltaAttiva()) ? '' : telF}
     ${BANCO ? '' : `<div id="fid-info">${vFid()}</div>`}
@@ -750,6 +756,12 @@ function disegnaModal() {
       <button class="primary" data-act="nuovo" style="margin-top:8px">Nuovo ordine</button>
       <a class="ghost btn-link" href="gestione.html">Torna alla coda</a></div></div>`; return;
   }
+  if (done && CAMERIERE) {
+    m.innerHTML = `<div class="overlay"><div class="done" role="dialog" aria-label="Ordine inviato">
+      <span class="label">Ordine inviato in cucina</span><span class="num">${done.numero}</span>
+      <span class="muted">Per ${esc(TAVOLO)} · ${eur(done.totale)}</span><span class="muted">Torno alla sala…</span>
+      <a class="primary btn-link" href="gestione.html?v=sala">Vai alla sala</a></div></div>`; return;
+  }
   if (done) {
     m.innerHTML = `<div class="overlay"><div class="done" role="dialog" aria-label="Ordine confermato">
       <button class="close pin-x" data-act="nuovo" aria-label="Chiudi">×</button>
@@ -1074,6 +1086,7 @@ const ACT = {
     }
     inviando = false;
     done = { ...data, nome: nomeCompleto() };
+    if (CAMERIERE) { cart = []; stimaRes = null; render(); setTimeout(tornaSala, 1500); return; }
     if (!TOTEM && !BANCO) { ultimo = { id: data.id }; lsSet(CHIAVE_ULTIMO, ultimo); statoUltimo = null; ultimoAvviso = ''; }
     sb.rpc('stato_ordine', { p_ordine: data.id }).then(({ data: st }) => { if (st && done && done.id === data.id) { done.turno = st; const dt = $('#done-turno'); if (dt) dt.innerHTML = vTurno(st); } if (!TOTEM && !BANCO) controllaUltimo(); });
     const nuovo = TOTEM || BANCO; cart = []; cliente = { nome: nuovo ? '' : cliente.nome, cognome: nuovo ? '' : cliente.cognome, tel: nuovo ? '' : cliente.tel, quando: '' }; stimaRes = null;
