@@ -1000,12 +1000,31 @@ const STATI_TAV = { libero: ['Libero', '🟢'], occupato: ['Occupato', '🔴'], 
 const COLONNE = 12;
 let tavEdit = false, tavMod = null, salaOrdini = [];
 const misura = t => t.forma === 'lungo' ? [4, 2] : [2, 2];
+// primo posto libero nella pianta, lasciando una casella di spazio tra i tavoli
+const posLibera = (fissi, t) => {
+  const [w, h] = misura(t);
+  const tocca = (x, y) => fissi.some(o => { const [ow, oh] = misura(o); return x < o.x + ow + 1 && o.x < x + w + 1 && y < o.y + oh + 1 && o.y < y + h + 1; });
+  for (let y = 0; y < 200; y++) for (let x = 0; x + w <= COLONNE; x++) if (!tocca(x, y)) return { x, y };
+  return { x: 0, y: 0 };
+};
+// tavoli uno sopra l'altro (per esempio appena creati, tutti in alto a sinistra): li mette in fila nei posti liberi
+async function sistemaSovrapposti() {
+  const fissi = [], spostati = [];
+  for (const t of tavoli.filter(x => x.attivo)) {
+    const [w, h] = misura(t);
+    const sopra = fissi.some(o => { const [ow, oh] = misura(o); return t.x < o.x + ow && o.x < t.x + w && t.y < o.y + oh && o.y < t.y + h; });
+    if (sopra) { Object.assign(t, posLibera(fissi, t)); spostati.push(t); }
+    fissi.push(t);
+  }
+  if (spostati.length && TITOLARE()) await Promise.all(spostati.map(t => sb.from('tavoli').update({ x: t.x, y: t.y }).eq('id', t.id)));
+}
 async function caricaSala() {
   const [tv, so] = await Promise.all([sb.from('tavoli').select('*').eq('pizzeria_id', P.id).order('ordine').order('nome'),
     sb.from('ordini').select('id, numero, tavolo_id, totale, stato, creato_il, pagato, incasso, righe_ordine(nome, quantita, tipo, formato_nome, gusti)').eq('pizzeria_id', P.id)
       .not('tavolo_id', 'is', null).neq('stato', 'annullato').is('incasso', null).gte('creato_il', new Date(Date.now() - 12 * 3600000).toISOString()).order('creato_il')]);
   if (!tv.error) { for (const n of tv.data) { const v = tavoli.find(x => x.id === n.id); if (v) Object.assign(v, n); else tavoli.push(n); } }
   salaOrdini = so.error ? [] : so.data.filter(o => !o.pagato);
+  await sistemaSovrapposti();
 }
 const contoTavolo = id => salaOrdini.filter(o => o.tavolo_id === id);
 // un tavolo occupato da almeno ATTESA_MIN minuti senza ordini dopo che si sono seduti: aspetta il cameriere
@@ -1246,8 +1265,9 @@ const ACT = {
   addTavoli: async () => {
     const n = Math.max(1, Math.min(60, Math.round(+$('#nuovi-tavoli').value || 1)));
     const base = tavoli.reduce((m, t) => Math.max(m, +(t.nome.match(/\d+/) || [0])[0]), 0);
-    const nuovi = Array.from({ length: n }, (_, i) => ({ pizzeria_id: P.id, nome: `Tavolo ${base + i + 1}`, ordine: base + i + 1 }));
-    const { data, error } = await sb.from('tavoli').insert(nuovi).select('id, pizzeria_id, nome, codice, attivo, ordine');
+    const fissi = tavoli.filter(t => t.attivo).map(t => ({ ...t, x: +t.x || 0, y: +t.y || 0 }));
+    const nuovi = Array.from({ length: n }, (_, i) => { const t = { pizzeria_id: P.id, nome: `Tavolo ${base + i + 1}`, ordine: base + i + 1, forma: 'quadrato' }; Object.assign(t, posLibera(fissi, t)); fissi.push(t); return t; });
+    const { data, error } = await sb.from('tavoli').insert(nuovi).select('*');
     if (error) return toast(msgErr(error), true);
     tavoli.push(...data); D.tavoli = tavoli; render(); toast(`${data.length} tavoli aggiunti`);
   },
