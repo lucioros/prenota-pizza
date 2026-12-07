@@ -283,7 +283,7 @@ const ACT = {
     const giorni = d.m === 'prova' ? +($('#g-' + d.id)?.value || 0) : null;
     const { error } = await sb.rpc('admin_imposta', { p_pizzeria: d.id, p_modo: d.m, p_giorni: giorni });
     if (error) { toast(msgErr(error), true); return; }
-    toast({ prova: `Prova di ${giorni} giorni attivata`, gratuito: 'Ora è gratuita', abbonamento: 'Ora deve pagare l\'abbonamento', bloccato: 'Bloccata: non riceve più ordini' }[d.m]);
+    toast({ prova: `Prova di ${giorni} giorni attivata`, gratuito: 'Ora è gratuita', abbonamento: 'Ora deve pagare l\'abbonamento', bloccato: 'Bloccata: niente ordini e area pizzeria chiusa' }[d.m]);
     await carica(); render();
   },
 };
