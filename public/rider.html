@@ -32,7 +32,7 @@ function vConsegna(o) {
   const i = o.indirizzo || {}, [st, cl] = STATO[o.stato] || ['', ''];
   const azioni = o.stato === 'pronto' ? `<button class="primary" data-act="az" data-a="parto" data-id="${o.id}">🛵 Parto</button>`
     : o.stato === 'in_consegna' ? (o.pagato ? `<button class="primary" data-act="az" data-a="consegnato" data-id="${o.id}">✓ Consegnata</button>`
-      : `<button class="primary" data-act="az" data-a="consegnato" data-inc="contanti" data-id="${o.id}">✓ Pagato in contanti</button><button class="primary" data-act="az" data-a="consegnato" data-inc="pos" data-id="${o.id}">✓ Pagato con POS</button>`)
+      : `<button class="primary" data-act="az" data-a="consegnato" data-inc="contanti" data-id="${o.id}">✓ Pagato in contanti</button>${L.pos ? `<button class="primary" data-act="az" data-a="consegnato" data-inc="pos" data-id="${o.id}">✓ Pagato con POS</button>` : ''}`)
       + `<button class="ghost" data-act="fallita" data-id="${o.id}">Non riuscita</button>`
     : '<span class="muted" style="font-size:13px">Aspetta che sia pronta: la pagina si aggiorna da sola.</span>';
   return `<article class="panel cons ${o.stato}">
@@ -40,7 +40,7 @@ function vConsegna(o) {
     <div class="cons-ind"><b>${esc(i.via || '')}</b>${i.cap ? `<span>${esc(i.cap)}</span>` : ''}${i.citofono ? `<span>Citofono: <b>${esc(i.citofono)}</b></span>` : ''}${i.note ? `<span class="muted">${esc(i.note)}</span>` : ''}</div>
     <div class="cons-cli"><span>${esc(o.nome)}</span>${o.telefono ? `<a class="tel" href="tel:${esc(String(o.telefono).replace(/[^+\d]/g, ''))}">📞 ${esc(o.telefono)}</a>` : ''}</div>
     <ul class="cons-r">${(o.righe || []).map(r => `<li>${esc(r)}</li>`).join('')}</ul>
-    <div class="cons-pag ${o.pagato ? 'ok' : ''}">${o.pagato ? 'Già pagata con carta' : `Da incassare <b class="mono">${eur(o.totale)}</b>`}</div>
+    <div class="cons-pag ${o.pagato ? 'ok' : ''}">${o.pagato ? 'Già pagata con carta' : `Da incassare <b class="mono">${eur(o.totale)}</b>${L.pos ? ' · contanti o POS' : ' in contanti'}`}</div>
     <div class="cons-a"><a class="ghost btn-link" href="${mappa(i)}" target="_blank" rel="noopener">🧭 Navigatore</a>${azioni}
       ${o.stato !== 'in_consegna' ? `<button class="linkbtn" data-act="az" data-a="lascia" data-id="${o.id}">Lasciala a un altro</button>` : ''}</div>
   </article>`;

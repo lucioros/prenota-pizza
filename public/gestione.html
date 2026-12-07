@@ -713,6 +713,8 @@ function vConsegna() {
     <button class="ghost add" data-act="add" data-t="rider">+ Aggiungi rider</button>
     <label class="check" style="margin-top:12px"><input type="checkbox" id="cons-auto_rider" data-cons="auto_rider" ${c.auto_rider ? 'checked' : ''}>
       <span><b>Assegna da solo</b><br><span class="muted" style="font-size:13px">Quando un ordine è pronto va al rider con meno consegne in corso. Altrimenti lo sceglie il banco sul cartellino, oppure il rider tocca "Prendo io" sulla sua pagina.</span></span></label>
+    <label class="check" style="margin-top:12px"><input type="checkbox" id="cons-rider_pos" data-cons="rider_pos" ${c.rider_pos ? 'checked' : ''}>
+      <span><b>I rider hanno il POS</b><br><span class="muted" style="font-size:13px">Spunta solo se dai ai rider un POS portatile. Allora chi non ha pagato online può pagare alla consegna in contanti o con carta, e il rider segna "Pagato con POS". Senza spunta il rider vede solo "Pagato in contanti".</span></span></label>
     <p class="muted" style="font-size:12px">Se un rider smette di lavorare con te, togli la spunta "Attivo": il suo link smette di funzionare.</p></section>`;
 }
 
