@@ -29,7 +29,8 @@
 <script>
 // GUARDA: il creatore guarda l'area di un'altra pizzeria, in sola lettura
 const GUARDA_ID = params.get('guarda'); let GUARDA = false;
-const GUARDA_OK = ['view', 'impTab', 'apriCat', 'apriTutte', 'filtro', 'periodo', 'cliDett', 'tavApri', 'tavChiudi', 'tavFuori', 'copia', 'copiaNumeri', 'csv', 'esci', 'ricarica', 'stampaQr'];
+let guardaDati = false;
+const GUARDA_OK = ['guardaDati', 'view', 'impTab', 'apriCat', 'apriTutte', 'filtro', 'periodo', 'cliDett', 'tavApri', 'tavChiudi', 'tavFuori', 'copia', 'copiaNumeri', 'csv', 'esci', 'ricarica', 'stampaQr'];
 const GUARDA_CAMPI = ['cerca-listino', 'cerca-cli', 'cassa-g', 'csv-da', 'csv-a'];
 let utente = null, P = null, view = 'coda', ordini = [], ritiratiOggi = 0, conferma = null, canale = null;
 let D = { formati: [], impasti: [], ingredienti: [], pizze: [], pi: [], stripe: null };
@@ -1216,11 +1217,11 @@ function render() {
   if (mfaChiedi) { $('#tabs').innerHTML = `<button class="tab totem-btn" data-act="esci">Esci</button>`; $('#main').innerHTML = vChiediCodice(mfaMsg, mfaBusy); $('#mfa-form').addEventListener('submit', inviaCodice); if (!mfaBusy) $('#mfa-codice').focus(); return; }
   if (!P) { $('#main').innerHTML = vCreaProva(); $('#prova-form')?.addEventListener('submit', inviaProva); return; }
   // account sospeso dal creatore: l'area pizzeria resta chiusa finché non viene riattivato
-  if (ABB?.modo === 'bloccato' && !IS_ADMIN) {
-    $('#tabs').innerHTML = `<button class="tab totem-btn" data-act="esci">Esci</button>`;
-    $('#main').innerHTML = `<section class="panel" style="max-width:520px;margin:48px auto;text-align:center;display:flex;flex-direction:column;gap:12px;padding:32px 24px">
+  if (ABB?.modo === 'bloccato' && (!IS_ADMIN || (GUARDA && !guardaDati))) {
+    $('#tabs').innerHTML = (GUARDA ? `<a class="tab" href="admin.html">Pannello creatore</a>` : '') + `<button class="tab totem-btn" data-act="esci">Esci</button>`;
+    $('#main').innerHTML = (GUARDA ? `<div class="guarda-bar" role="status"><span>👁 <b>${esc(P.nome)}</b> è bloccata: il titolare vede solo questa schermata</span><button class="ghost small" data-act="guardaDati">Guarda comunque i suoi dati</button></div>` : '') + `<section class="panel" style="max-width:520px;margin:48px auto;text-align:center;display:flex;flex-direction:column;gap:12px;padding:32px 24px">
       <div style="font-size:40px" aria-hidden="true">🔒</div>
-      <h1 class="page-h" style="margin:0">Account sospeso</h1>
+      <h1 class="page-h" style="margin:0">Area gestione pizzeria bloccata</h1>
       <p style="margin:0">L'area pizzeria di <b>${esc(P.nome)}</b> è stata sospesa da chi ti ha fornito l'app. Listino, clienti e impostazioni sono salvati: quando l'account viene riattivato ritrovi tutto com'era.</p>
       <p style="margin:0">Per riattivarlo chiama <b>Lucio · 388 578 4611</b>.</p></section>`;
     return;
@@ -1512,6 +1513,7 @@ const ACT = {
     catRinomina = d.id || null; render();
     if (catRinomina) { const i = $('#categorie_pizze-' + catRinomina + '-nome'); i?.focus(); i?.select(); }
   },
+  guardaDati: () => { guardaDati = true; render(); },
   apriCat: d => { catAperte.has(d.id) ? catAperte.delete(d.id) : catAperte.add(d.id); render(); },
   apriTutte: () => { const ids = [...D.categorie_pizze.map(c => c.id), 'senza']; const tutte = D.categorie_pizze.every(c => catAperte.has(c.id)); ids.forEach(id => tutte ? catAperte.delete(id) : catAperte.add(id)); render(); },
   sposta: async d => {
