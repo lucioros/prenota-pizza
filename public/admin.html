@@ -151,6 +151,7 @@ function vPizzeria(p) {
       ${p.modo !== 'bloccato' ? `<button class="ghost small adm-blocca" data-act="imposta" data-id="${p.id}" data-m="bloccato">Blocca</button>`
         : `<button class="ghost small" data-act="imposta" data-id="${p.id}" data-m="abbonamento">Sblocca</button>`}
       <a class="ghost small" href="./?p=${encodeURIComponent(p.slug)}" target="_blank" rel="noopener">Pagina ordini</a>
+      <a class="ghost small" href="gestione.html?guarda=${encodeURIComponent(p.id)}">👁 Guarda la sua area pizzeria</a>
     </div>
     <div class="field"><span class="label">Logo nell'intestazione delle sue pagine</span>
       <div class="adm-logo"><span class="anteprima-logo">${p.logo_url ? `<img src="${esc(p.logo_url)}" alt="Logo di ${esc(p.nome)}">` : pizzaSVG([{ nome: 'Basilico' }], { seme: 'logo' })}</span>

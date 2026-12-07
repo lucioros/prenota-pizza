@@ -27,6 +27,10 @@
 <script src="stampa.js"></script>
 <script src="pizza-art.js"></script>
 <script>
+// GUARDA: il creatore guarda l'area di un'altra pizzeria, in sola lettura
+const GUARDA_ID = params.get('guarda'); let GUARDA = false;
+const GUARDA_OK = ['view', 'impTab', 'apriCat', 'apriTutte', 'filtro', 'periodo', 'cliDett', 'tavApri', 'tavChiudi', 'tavFuori', 'copia', 'copiaNumeri', 'csv', 'esci', 'ricarica', 'stampaQr'];
+const GUARDA_CAMPI = ['cerca-listino', 'cerca-cli', 'cassa-g', 'csv-da', 'csv-a'];
 let utente = null, P = null, view = 'coda', ordini = [], ritiratiOggi = 0, conferma = null, canale = null;
 let D = { formati: [], impasti: [], ingredienti: [], pizze: [], pi: [], stripe: null };
 let visti = null, stripeBusy = false, ABB = null, IS_ADMIN = false, abbBusy = false;
@@ -49,6 +53,17 @@ async function avvio() {
   if (!utente) return render();
   if (await MFA.daChiedere()) { mfaChiedi = true; return render(); }
   mfaChiedi = false;
+  if (GUARDA_ID) {
+    const ad = await sb.rpc('sono_admin');
+    if (!ad.data) { toast('Solo il creatore può guardare l\'area di un\'altra pizzeria (con la verifica in due passaggi)', true); history.replaceState(null, '', location.pathname); }
+    else {
+      const { data: pz, error: e2 } = await sb.from('pizzerie').select('*').eq('id', GUARDA_ID).maybeSingle();
+      if (e2 || !pz) { toast('Pizzeria non trovata', true); return render(); }
+      P = pz; RUOLO = 'gestore'; GUARDA = true; IS_ADMIN = true;
+      await Promise.all([caricaOrdini(), caricaAddetti(), caricaImpostazioni(), caricaAbbonamento()]); ascolta();
+      return render();
+    }
+  }
   const { data: ruoli, error } = await sb.from('staff').select('ruolo, pizzerie(*)').eq('user_id', utente.id);
   if (error) { toast(msgErr(error), true); return render(); }
   const r = ruoli.find(x => x.pizzerie.slug === SLUG) || ruoli[0];
@@ -299,7 +314,7 @@ function stampaTutto(o, opz = {}) {
 // stampa automatica: solo su questo dispositivo, e un ordine esce una volta sola anche con più tablet accesi
 let stampaInCorso = false;
 async function autoStampa() {
-  if (!P || stampaInCorso || !impostaStampa().auto) return;
+  if (!P || GUARDA || stampaInCorso || !impostaStampa().auto) return;
   stampaInCorso = true;
   try {
     const da = Date.now() - 60 * MIN;
@@ -1018,7 +1033,7 @@ async function sistemaSovrapposti() {
     if (sopra) { Object.assign(t, posLibera(fissi, t)); spostati.push(t); }
     fissi.push(t);
   }
-  if (spostati.length && TITOLARE()) await Promise.all(spostati.map(t => sb.from('tavoli').update({ x: t.x, y: t.y }).eq('id', t.id)));
+  if (spostati.length && TITOLARE() && !GUARDA) await Promise.all(spostati.map(t => sb.from('tavoli').update({ x: t.x, y: t.y }).eq('id', t.id)));
 }
 async function caricaSala() {
   const [tv, so] = await Promise.all([sb.from('tavoli').select('*').eq('pizzeria_id', P.id).order('ordine').order('nome'),
@@ -1211,9 +1226,10 @@ function render() {
     return;
   }
   const y = scrollY;
-  $('#main').innerHTML = vAbbBanner() + (view === 'imp' ? vImp() : view === 'clienti' ? vClienti() : view === 'prod' ? vProd() : view === 'sala' ? vPianta() : view === 'cassa' ? vCassa() : vCoda());
+  $('#main').innerHTML = (GUARDA ? `<div class="guarda-bar" role="status"><span>👁 Stai guardando <b>${esc(P.nome)}</b> come creatore · sola lettura</span><a class="ghost small btn-link" href="admin.html">← Pannello creatore</a></div>` : '') + vAbbBanner() + (view === 'imp' ? vImp() : view === 'clienti' ? vClienti() : view === 'prod' ? vProd() : view === 'sala' ? vPianta() : view === 'cassa' ? vCassa() : vCoda());
   renderTavolo();
   renderPin();
+  if (GUARDA) document.querySelectorAll('#main input, #main select, #main textarea').forEach(x => { if (!GUARDA_CAMPI.includes(x.id)) x.disabled = true; });
   $('#mfa-form-attiva')?.addEventListener('submit', confermaMfa);
   if (view !== 'coda') scrollTo(0, y);
 }
@@ -1542,6 +1558,7 @@ const ACT = {
 };
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]'); if (!el) return;
+  if (GUARDA && !GUARDA_OK.includes(el.dataset.act)) { e.preventDefault(); return toast('Sola lettura: stai guardando la pizzeria come creatore'); }
   if (conferma && !['annulla', 'del', 'delCli', 'delAccesso'].includes(el.dataset.act)) { conferma = null; }
   ACT[el.dataset.act]?.(el.dataset, el, e);
 });

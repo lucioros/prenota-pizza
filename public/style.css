@@ -665,3 +665,4 @@ header[hidden]{display:none}
 .leg-attesa i{background:#d9480f!important;border-color:#d9480f!important}
 .leg-attesa{color:#b8400b;font-weight:600}
 .cam-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.guarda-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:#fff4d6;border:1px solid #e8c46a;color:#5a4300;border-radius:12px;padding:10px 14px;margin:0 0 16px;font-size:14px}
