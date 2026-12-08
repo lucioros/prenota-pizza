@@ -679,6 +679,7 @@ function vStimaConsegna(e) {
   return `<div class="stima ${e.oltre_chiusura ? 'err' : ''}"><span class="label">Consegna prevista</span>
     <span class="ora">${ora(k.prevista)}<small class="muted" style="font-size:15px;font-family:var(--f-body)"> – ${ora(+new Date(k.prevista) + 15 * MIN)}</small></span>
     <span class="muted" style="font-size:13px">${giorno(k.prevista) ? esc(giorno(k.prevista)) + ' · ' : ''}${e.pizze_davanti ? `${e.pizze_davanti} pizze in coda prima delle tue` : 'Il forno è libero'}. Sforniamo quando il rider è pronto a partire.</span>
+    ${cliente.quando && +new Date(k.prevista) > +cliente.quando ? `<span class="avviso">Per le ${ora(+cliente.quando)} forno e rider sono già occupati: la prima consegna possibile è tra le ${ora(k.prevista)} e le ${ora(+new Date(k.prevista) + 15 * MIN)}.</span>` : ''}
     ${e.oltre_chiusura ? '<span style="font-size:13px">Oltre l\'orario di chiusura: prova con meno pizze.</span>' : ''}</div>
     <div class="sconti">
       ${sc.map(x => `<div class="sc"><span>${esc(x.descrizione)}</span><span class="mono">−${eur(x.importo)}</span></div>`).join('')}
