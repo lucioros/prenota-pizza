@@ -663,6 +663,7 @@ function vStima() {
   return `<div class="stima ${e.oltre_chiusura ? 'err' : ''}"><span class="label">${TAV_COD ? 'Al tavolo verso le' : 'Ritiro previsto'}</span>
     <span class="ora">${ora(e.ritiro)}</span>
     <span class="muted" style="font-size:13px">${giorno(e.ritiro) ? esc(giorno(e.ritiro)) + ' · ' : ''}${e.pizze_davanti ? `${e.pizze_davanti} pizze in coda prima delle tue` : 'Il forno è libero'}</span>
+    ${cliente.quando && +new Date(e.ritiro) > +cliente.quando ? `<span class="avviso">Alle ${ora(+cliente.quando)} il forno è già pieno: la prima ora libera è le ${ora(e.ritiro)}.</span>` : ''}
     ${e.oltre_chiusura ? '<span style="font-size:13px">Oltre l\'orario di chiusura: prova con meno pizze.</span>' : ''}</div>
     ${(e.sconti && e.sconti.length) || (e.avvisi && e.avvisi.length) || e.timbri_guadagnati || e.nota ? `<div class="sconti">
       ${(e.sconti || []).map(x => `<div class="sc"><span>${esc(x.descrizione)}</span><span class="mono">−${eur(x.importo)}</span></div>`).join('')}
@@ -771,6 +772,7 @@ function disegnaModal() {
       : `<span class="muted">${TAV_COD ? `Grazie! Le pizze arrivano al ${esc(TAVOLO)} verso le` : `Grazie${done.nome ? ' ' + esc(done.nome) : ''}, passa a ritirare alle`}</span>
       <span class="ora">${ora(done.ritiro)}${giorno(done.ritiro) ? ' · ' + esc(giorno(done.ritiro)) : ''}</span>`}
       <span class="muted">${done.pagato ? (done.consegna ? 'Pagato con carta' : 'Pagato online') : TAV_COD ? 'Da pagare alla cassa' : done.consegna ? 'Da pagare in contanti al rider' : 'Totale da pagare al ritiro'}: <span class="mono">${eur(done.totale)}</span></span>
+      ${TAV_COD ? '' : `<span class="muted" style="font-size:13px">L'orario è confermato e non cambia se dopo di te ordinano altri clienti. Se la pizzeria fosse in ritardo lo vedi in questa pagina.</span>`}
       <div class="track" id="done-turno">${done.turno ? vTurno(done.turno) : '<span class="muted">Controllo il turno…</span>'}</div>
       ${TOTEM ? `<div class="segui"><span class="qr">${qrSVG(`${location.origin}${location.pathname}?p=${encodeURIComponent(SLUG)}&segui=${done.id}`)}</span>
         <span class="muted" style="font-size:14px">Inquadra con il telefono per seguire il tuo turno mentre aspetti</span></div>` : ''}
