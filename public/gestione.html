@@ -112,7 +112,7 @@ function vLogin() {
   const reg = authMode === 'signup';
   return `<div class="auth panel">
     <h1 class="page-h" style="font-size:28px">${reg ? 'Crea il tuo account' : 'Accedi'}</h1>
-    <p class="muted" style="margin:0">${reg ? 'Crea l\'account, conferma l\'email e attivi subito la prova gratuita di 14 giorni della tua pizzeria. Senza carta di credito.' : 'Entra per vedere la coda del forno e cambiare listino e prezzi.'}</p>
+    <p class="muted" style="margin:0">${reg ? 'Crea l\'account, conferma l\'email e attivi subito la prova gratuita di 2 mesi della tua pizzeria. Senza carta di credito.' : 'Entra per vedere la coda del forno e cambiare listino e prezzi.'}</p>
     <form id="auth-form" class="auth-form">
       <div class="field"><label class="label" for="a-email">Email</label><input id="a-email" type="email" required autocomplete="email"></div>
       <div class="field"><label class="label" for="a-pass">Password</label><input id="a-pass" type="password" required minlength="${reg ? 10 : 6}" autocomplete="${reg ? 'new-password' : 'current-password'}" ${reg ? 'aria-describedby="a-pass-h"' : ''}>${reg ? '<span id="a-pass-h" class="muted" style="font-size:13px">Almeno 10 caratteri, con lettere maiuscole, minuscole e numeri.</span>' : ''}</div>
@@ -126,7 +126,7 @@ function vLogin() {
 function vCreaProva() {
   return `<div class="auth panel" style="max-width:520px">
     <h1 class="page-h" style="font-size:26px">Prova gratis la tua pizzeria</h1>
-    <p class="muted" style="margin:0">14 giorni, senza carta di credito. Trovi già un listino di esempio con pizze, ingredienti e formati: lo cambi quando vuoi e provi subito coda del forno, stampa, banco e cassa. I tuoi clienti possono già ordinare dal tuo link.</p>
+    <p class="muted" style="margin:0">2 mesi, senza carta di credito. Trovi già un listino di esempio con pizze, ingredienti e formati: lo cambi quando vuoi e provi subito coda del forno, stampa, banco e cassa. I tuoi clienti possono già ordinare dal tuo link.</p>
     <form id="prova-form" class="auth-form">
       <div class="field"><label class="label" for="pv-nome">Nome della pizzeria</label><input id="pv-nome" required maxlength="60" autocomplete="organization"></div>
       <div class="field"><label class="label" for="pv-citta">Città</label><input id="pv-citta" required maxlength="60" autocomplete="address-level2"></div>
