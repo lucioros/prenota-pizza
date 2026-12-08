@@ -711,6 +711,8 @@ function vConsegna() {
     <div class="grid-gen">${num('viaggio', 'Minuti di viaggio (solo andata)', 'min="1"')}${num('tra_consegne', 'Minuti tra una consegna e l\'altra', 'min="0" max="60" placeholder="5"', true)}
       <div class="field"><label class="label" for="cons-cap">CAP in cui consegni</label><input id="cons-cap" data-cons="cap" value="${esc((c.cap || []).join(', '))}" placeholder="00100, 00118"></div></div>
     <p class="muted" style="font-size:13px">Il rider è occupato per andata, consegna e ritorno. Con i CAP vuoti il cliente può scrivere qualsiasi indirizzo.</p>
+    <label class="check" style="margin-top:8px"><input type="checkbox" id="cons-margine" data-cons="margine" ${c.margine !== false ? 'checked' : ''}>
+      <span><b>Margine di sicurezza anche prima della partenza del rider</b><br><span class="muted" style="font-size:13px">Con la spunta il rider parte qualche minuto dopo l'uscita dal forno (il margine scritto in Forni e formati, ${P.margine_minuti ?? 5} minuti): più tempo per imprevisti, ma il cliente riceve le pizze un po' più tardi. Senza spunta il rider parte appena le pizze escono dal forno.</span></span></label>
     <p class="muted" style="font-size:13px">Quando il rider usa la sua pagina, l'app segue i tempi veri: conta dall'ora in cui tocca Parto, e il rientro dura quanto ci ha messo ad arrivare alla prima consegna. Se parte con più consegne insieme è un solo giro: tra una consegna e l'altra conta i minuti scritti qui (5 se lo lasci vuoto), poi il rientro. Così gli orari dati ai nuovi clienti seguono il rider reale.</p></section>
     <section class="set-sec"><h2 class="sec-h">Rider</h2>
     <div class="grid-gen">${num('rider', 'Rider di solito', 'min="0"')}</div>
