@@ -26,11 +26,12 @@
 <script src="mfa.js"></script>
 <script src="stampa.js"></script>
 <script src="pizza-art.js"></script>
+<script src="aiuto.js"></script>
 <script>
 // GUARDA: il creatore guarda l'area di un'altra pizzeria, in sola lettura
 const GUARDA_ID = params.get('guarda'); let GUARDA = false;
 let guardaDati = false;
-const GUARDA_OK = ['guardaDati', 'view', 'impTab', 'apriCat', 'apriTutte', 'filtro', 'periodo', 'cliDett', 'tavApri', 'tavChiudi', 'tavFuori', 'copia', 'copiaNumeri', 'csv', 'esci', 'ricarica', 'stampaQr'];
+const GUARDA_OK = ['aiuto', 'chiudiAiuto', 'guardaDati', 'view', 'impTab', 'apriCat', 'apriTutte', 'filtro', 'periodo', 'cliDett', 'tavApri', 'tavChiudi', 'tavFuori', 'copia', 'copiaNumeri', 'csv', 'esci', 'ricarica', 'stampaQr'];
 const GUARDA_CAMPI = ['cerca-listino', 'cerca-cli', 'cassa-g', 'csv-da', 'csv-a'];
 let utente = null, P = null, view = 'coda', ordini = [], ritiratiOggi = 0, conferma = null, canale = null;
 let D = { formati: [], impasti: [], ingredienti: [], pizze: [], pi: [], stripe: null };
@@ -196,10 +197,14 @@ function statoAbb() {
   if (s === 'past_due') return { c: 'ritardo', tit: 'Pagamento dell\'abbonamento non riuscito', txt: 'Stripe sta riprovando ad addebitarlo. Paga ora oppure aggiorna la carta: se il pagamento non va a buon fine, gli ordini online si sospendono da soli.', btn: ['paga', 'Paga ora'] };
   return { c: 'ko', tit: 'Ordini online sospesi', txt: s === 'canceled' ? 'L\'abbonamento è stato disdetto. Riattivalo per ricevere di nuovo gli ordini.' : 'L\'abbonamento non risulta pagato. Appena paghi, gli ordini online ripartono da soli.', btn: s === 'canceled' ? ['checkout', 'Riattiva l\'abbonamento'] : ['paga', 'Paga l\'abbonamento'] };
 }
+// benvenuto con la guida: compare finché non lo chiudi, su ogni dispositivo
+let guidaVista = !!lsGet('pz_guida_vista');
+const vBenvenutoGuida = () => guidaVista || GUARDA ? '' : `<div class="guida-banner"><span>👋 <b>Nuovo nell'app?</b> La guida spiega tutto in pochi minuti, anche da ascoltare. E il <b class="aiuto-btn" aria-hidden="true">?</b> accanto a ogni sezione ti dice a cosa serve.</span>
+  <span class="guida-banner-az"><a class="primary btn-link" href="guida.html" target="_blank" rel="noopener">Apri la guida</a><button class="ghost small" data-act="chiudiGuida">Ho capito</button></span></div>`;
 function vAbbBanner() {
-  const st = statoAbb(); if (!st || st.c === 'ok') return '';
+  const st = statoAbb(); if (!st || st.c === 'ok') return vBenvenutoGuida();
   return `<div class="abb-banner ${st.c === 'ritardo' ? 'prova' : st.c}"><div><b>${esc(st.tit)}</b><span class="muted" style="font-size:14px">${esc(TITOLARE() ? st.txt : st.txt.replace(/Attiva l'abbonamento|Aggiorna la carta/, 'Avvisa il titolare'))}</span></div>
-    ${TITOLARE() && st.btn ? `<button class="primary" data-act="abb" data-a="${st.btn[0]}" ${abbBusy ? 'disabled' : ''}>${abbBusy ? 'Attendi…' : esc(st.btn[1])}</button>` : ''}</div>`;
+    ${TITOLARE() && st.btn ? `<button class="primary" data-act="abb" data-a="${st.btn[0]}" ${abbBusy ? 'disabled' : ''}>${abbBusy ? 'Attendi…' : esc(st.btn[1])}</button>` : ''}</div>` + vBenvenutoGuida();
 }
 function vAbbonamento() {
   const st = statoAbb();
@@ -580,6 +585,30 @@ function vPagamenti() {
 }
 
 /* ---------- altro menu: tavola calda, bevande, dolci… ---------- */
+// ---------- "?" accanto a sezioni e campi: spiegazione breve, esempio e link alla guida ----------
+const AIUTO_MAP = (() => { const m = {}; for (const a of (window.AIUTO || [])) for (const l of a.l) m[l.trim().toLowerCase()] = a; return m; })();
+const testoProprio = el => [...el.childNodes].filter(n => n.nodeType === 3 || (n.nodeType === 1 && !n.matches('button,input,select,small,.muted'))).map(n => n.textContent).join('').replace(/\s+/g, ' ').trim().toLowerCase();
+function mettiAiuti() {
+  const main = $('#main'); if (!main) return;
+  const visti = new Set([...main.querySelectorAll('.aiuto-btn')].map(b => b.dataset.k));   // un solo "?" per argomento in pagina
+  main.querySelectorAll('h1, h2, h3, .label, th, label.check b, .check > span > b').forEach(el => {
+    if (el.querySelector('.aiuto-btn')) return;
+    const a = AIUTO_MAP[testoProprio(el)]; if (!a || visti.has(a.id)) return;
+    if (a.scheda && (view !== 'imp' || impTab !== a.scheda)) return;
+    visti.add(a.id);
+    el.insertAdjacentHTML('beforeend', ` <button type="button" class="aiuto-btn" data-act="aiuto" data-k="${a.id}" aria-label="Cos'è: ${esc(a.t)}" title="Cos'è?">?</button>`);
+  });
+}
+function apriAiuto(id) {
+  document.getElementById('aiuto-pop')?.remove();
+  const a = (window.AIUTO || []).find(x => x.id === id); if (!a) return;
+  document.body.insertAdjacentHTML('beforeend', `<div class="aiuto-ombra" id="aiuto-pop" data-act="chiudiAiuto"><div class="aiuto-card" role="dialog" aria-modal="true" aria-labelledby="aiuto-t" onclick="event.stopPropagation()">
+    <button class="aiuto-x" data-act="chiudiAiuto" aria-label="Chiudi">×</button>
+    <h3 id="aiuto-t">${esc(a.t)}</h3><p>${esc(a.d)}</p>${a.es ? `<p class="aiuto-es"><b>Esempio.</b> ${esc(a.es)}</p>` : ''}
+    <a class="aiuto-link" href="guida.html#g-${a.id}" target="_blank" rel="noopener">Approfondisci nella guida →</a></div></div>`);
+  document.querySelector('#aiuto-pop .aiuto-x')?.focus();
+}
+addEventListener('keydown', e => { if (e.key === 'Escape' && document.getElementById('aiuto-pop')) apriAiuto(null); });
 // frecce per cambiare l'ordine di una riga dentro la sua lista
 const frecce = (t, lista, row) => { const k = lista.indexOf(row); return `<span class="frecce"><button class="ghost small" data-act="sposta" data-t="${t}" data-id="${row.id}" data-dir="-1" ${k === 0 ? 'disabled' : ''} aria-label="Sposta su">↑</button><button class="ghost small" data-act="sposta" data-t="${t}" data-id="${row.id}" data-dir="1" ${k === lista.length - 1 ? 'disabled' : ''} aria-label="Sposta giù">↓</button></span>`; };
 // categorie aperte nel listino: restano aperte quando la pagina si ridisegna
@@ -1212,7 +1241,7 @@ function render() {
   $('#brand').textContent = P ? P.nome : 'Prenota la Pizza';
   logoPizzeria(P);
   if (P && !TITOLARE() && !['coda', 'sala'].includes(view)) view = 'coda';
-  $('#tabs').innerHTML = utente ? (P ? t('coda', 'Coda forno') + (tavoli.some(x => x.attivo) && P.servizio_tavolo ? t('sala', 'Sala') : '') + (TITOLARE() ? t('cassa', 'Cassa') + t('clienti', 'Clienti') + t('prod', 'Produttività') + t('imp', 'Impostazioni') : '') + `<a class="tab" href="./?p=${encodeURIComponent(P.slug)}" target="_blank" rel="noopener">Pagina ordini</a>` : '')
+  $('#tabs').innerHTML = utente ? (P ? t('coda', 'Coda forno') + (tavoli.some(x => x.attivo) && P.servizio_tavolo ? t('sala', 'Sala') : '') + (TITOLARE() ? t('cassa', 'Cassa') + t('clienti', 'Clienti') + t('prod', 'Produttività') + t('imp', 'Impostazioni') : '') + `<a class="tab" href="./?p=${encodeURIComponent(P.slug)}" target="_blank" rel="noopener">Pagina ordini</a><a class="tab" href="guida.html" target="_blank" rel="noopener" title="Guida all'uso dell'app">? Guida</a>` : '')
     + (IS_ADMIN ? `<a class="tab" href="admin.html">Pannello creatore</a>` : '')
     + `<button class="tab totem-btn" data-act="esci">Esci</button>` : '';
   if (!utente) { $('#main').innerHTML = vLogin(); $('#auth-form').addEventListener('submit', inviaAuth); return; }
@@ -1233,6 +1262,7 @@ function render() {
   renderTavolo();
   renderPin();
   if (GUARDA) document.querySelectorAll('#main input, #main select, #main textarea').forEach(x => { if (!GUARDA_CAMPI.includes(x.id)) x.disabled = true; });
+  mettiAiuti();
   $('#mfa-form-attiva')?.addEventListener('submit', confermaMfa);
   if (view !== 'coda') scrollTo(0, y);
 }
@@ -1515,6 +1545,9 @@ const ACT = {
     catRinomina = d.id || null; render();
     if (catRinomina) { const i = $('#categorie_pizze-' + catRinomina + '-nome'); i?.focus(); i?.select(); }
   },
+  aiuto: d => apriAiuto(d.k),
+  chiudiGuida: () => { guidaVista = true; lsSet('pz_guida_vista', 1); render(); },
+  chiudiAiuto: () => apriAiuto(null),
   guardaDati: () => { guardaDati = true; render(); },
   apriCat: d => { catAperte.has(d.id) ? catAperte.delete(d.id) : catAperte.add(d.id); render(); },
   apriTutte: () => { const ids = [...D.categorie_pizze.map(c => c.id), 'senza']; const tutte = D.categorie_pizze.every(c => catAperte.has(c.id)); ids.forEach(id => tutte ? catAperte.delete(id) : catAperte.add(id)); render(); },

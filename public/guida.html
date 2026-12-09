@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Guida · Prenota la Pizza</title>
+<meta name="description" content="Guida all'uso di Prenota la Pizza per le pizzerie: impostazioni, serata, banco, sala, consegne, cassa e glossario.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Inter:wght@400;500;600;700&display=swap">
+<style>
+:root{--bg:#fcf9f5;--card:#fff;--fg:#2b1c15;--muted:#6b574b;--line:#eadfd3;--accent:#c2392a;--accent-d:#8f2a1f;--soft:#f7ebe4;--green:#2e7b48;--yellow:#ffd23f}
+*{box-sizing:border-box}
+html{scroll-padding-top:84px}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 Inter,system-ui,-apple-system,Segoe UI,sans-serif}
+a{color:var(--accent)}a:hover{color:var(--accent-d)}
+h1,h2,h3{font-family:'Bricolage Grotesque',Inter,sans-serif;line-height:1.15;text-wrap:balance;margin:0}
+.top{position:sticky;top:0;z-index:20;background:rgba(252,249,245,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.top-in{max-width:1180px;margin:0 auto;display:flex;align-items:center;gap:16px;padding:12px max(16px,env(safe-area-inset-right)) 12px max(16px,env(safe-area-inset-left))}
+.logo{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--fg);flex:none}
+.logo b{font-family:'Bricolage Grotesque',sans-serif;font-size:19px}
+.logo span{display:block;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:700}
+.cerca{flex:1;position:relative;max-width:520px}
+.cerca input{width:100%;font:inherit;font-size:15px;padding:10px 14px 10px 38px;border:1.5px solid var(--line);border-radius:12px;background:var(--card);color:var(--fg)}
+.cerca input:focus{outline:none;border-color:var(--accent)}
+.cerca svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--muted)}
+.torna{flex:none;font-weight:600;font-size:14px;text-decoration:none;border:1.5px solid var(--line);border-radius:999px;padding:8px 14px;color:var(--fg);background:var(--card)}
+.wrap{max-width:1180px;margin:0 auto;display:grid;grid-template-columns:250px minmax(0,1fr);gap:40px;padding:28px max(16px,env(safe-area-inset-right)) 80px max(16px,env(safe-area-inset-left))}
+nav.indice{position:sticky;top:84px;align-self:start;max-height:calc(100vh - 100px);overflow:auto;font-size:14.5px}
+nav.indice a{display:block;padding:7px 12px;border-radius:10px;text-decoration:none;color:var(--fg)}
+nav.indice a:hover{background:var(--soft)}
+nav.indice a.on{background:var(--accent);color:#fff;font-weight:600}
+nav.indice .gruppo{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:700;margin:16px 12px 4px}
+main{min-width:0}
+.hero{background:linear-gradient(135deg,#b3321f,#7f1f14);color:#fff;border-radius:22px;padding:30px 30px 26px;margin-bottom:28px}
+.hero h1{font-size:clamp(28px,4vw,40px)}
+.hero p{margin:10px 0 0;max-width:640px;opacity:.95}
+.vie{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:20px}
+.via{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.25);border-radius:14px;padding:12px 14px;color:#fff;text-decoration:none;font-size:14px}
+.via b{display:block;font-size:15.5px;margin-bottom:2px}
+.via:hover{background:rgba(255,255,255,.2);color:#fff}
+section.cap{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:26px 28px;margin-bottom:22px}
+section.cap h2{font-size:27px;margin-bottom:6px}
+section.cap h3{font-size:19px;margin:24px 0 6px}
+.lead{color:var(--muted);margin:0 0 6px;font-size:16.5px}
+.audio{display:flex;align-items:center;gap:10px;background:var(--soft);border-radius:12px;padding:8px 12px;margin:12px 0 4px;font-size:13.5px;color:var(--muted);flex-wrap:wrap}
+.audio audio{height:34px;flex:1;min-width:220px}
+.passi{counter-reset:p;list-style:none;padding:0;margin:12px 0}
+.passi li{counter-increment:p;position:relative;padding:4px 0 10px 44px}
+.passi li::before{content:counter(p);position:absolute;left:0;top:2px;width:30px;height:30px;border-radius:50%;background:var(--accent);color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center;font-size:14px}
+.esempio{background:#fff8e0;border-left:4px solid var(--yellow);border-radius:10px;padding:12px 16px;margin:14px 0;font-size:15px}
+.esempio b:first-child{display:block;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#8a6a00;margin-bottom:2px}
+.nota{background:#e7f3ea;border-left:4px solid var(--green);border-radius:10px;padding:12px 16px;margin:14px 0;font-size:15px}
+figure{margin:16px 0;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#f3ede6}
+figure img{display:block;width:100%;height:auto}
+figure.tel{max-width:300px}
+figcaption{font-size:13px;color:var(--muted);padding:8px 12px;background:var(--card)}
+.due{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;align-items:start}
+.flusso{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:14px 0}
+.flusso span{background:var(--soft);border-radius:10px;padding:8px 12px;font-weight:600;font-size:14px}
+.flusso span.ac{background:var(--accent);color:#fff}
+.flusso i{font-style:normal;color:var(--muted);font-size:12.5px}
+.tag{display:inline-block;font-size:12px;font-weight:700;color:var(--accent);background:var(--soft);border-radius:999px;padding:1px 9px;margin-left:6px;vertical-align:middle;text-decoration:none}
+table{border-collapse:collapse;width:100%;font-size:14.5px;margin:12px 0}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.tab-wrap{overflow-x:auto}
+.gl-barra{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 16px}
+.gl-barra button{font:600 13px Inter,sans-serif;border:1.5px solid var(--line);background:var(--card);border-radius:999px;padding:5px 11px;cursor:pointer;color:var(--fg)}
+.gl-barra button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.gl{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px;align-items:start}
+details.voce{border:1px solid var(--line);border-radius:14px;background:var(--bg);padding:0 14px;transition:box-shadow .3s}
+details.voce summary{cursor:pointer;font-weight:700;padding:12px 0;list-style:none;display:flex;justify-content:space-between;gap:8px}
+details.voce summary::-webkit-details-marker{display:none}
+details.voce summary::after{content:'+';color:var(--accent);font-size:20px;line-height:1}
+details.voce[open] summary::after{content:'–'}
+details.voce p{margin:0 0 10px;font-size:15px}
+details.voce .es{background:#fff8e0;border-radius:8px;padding:8px 10px;font-size:14px}
+details.voce .vai{font-size:13.5px;font-weight:600;display:inline-block;margin-bottom:12px}
+.lampo{box-shadow:0 0 0 3px var(--yellow)}
+.risultati{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 20px;margin-bottom:22px}
+.risultati h2{font-size:20px;margin-bottom:8px}
+.risultati ul{margin:0;padding-left:18px}
+.risultati li{margin:4px 0}
+mark{background:#ffe58a;color:inherit;border-radius:3px}
+.faq details{border-bottom:1px solid var(--line);padding:4px 0}
+.faq summary{cursor:pointer;font-weight:600;padding:8px 0}
+.faq p{margin:0 0 10px}
+.contatto{display:flex;gap:16px;align-items:center;flex-wrap:wrap;background:#e7f3ea;border-radius:16px;padding:18px 20px}
+.contatto b{font-size:20px;font-family:'Bricolage Grotesque',sans-serif}
+.menu-mob{display:none}
+@media (max-width:860px){
+  .wrap{grid-template-columns:minmax(0,1fr);gap:0;padding-top:16px}
+  nav.indice{display:none}
+  .menu-mob{display:block;margin-bottom:16px}
+  .menu-mob select{width:100%;font:inherit;padding:10px 12px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);color:var(--fg)}
+  .logo span{display:none}
+  .torna{padding:8px 10px}
+  section.cap{padding:20px 18px}
+  .hero{padding:24px 20px}
+}
+@media (max-width:520px){.logo b{display:none}}
+@media print{.top,nav.indice,.menu-mob,.audio,.gl-barra{display:none}.wrap{display:block}section.cap{break-inside:avoid-page;border:0;padding:0}details.voce{break-inside:avoid}}
+</style>
+</head>
+<body>
+<header class="top"><div class="top-in">
+  <a class="logo" href="#inizia" aria-label="Inizio della guida"><svg width="34" height="34" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18" fill="#e9b36a"/><circle cx="20" cy="20" r="14.5" fill="#c2392a"/><circle cx="14" cy="15" r="3" fill="#fff4dc"/><circle cx="25" cy="13" r="2.4" fill="#fff4dc"/><circle cx="23" cy="24" r="3.2" fill="#fff4dc"/><circle cx="13" cy="25" r="2.2" fill="#2e7b48"/></svg><div><span>Guida</span><b>Prenota la Pizza</b></div></a>
+  <div class="cerca"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+    <input type="search" id="cerca" placeholder="Cerca: margine, rider, metà e metà, cassa…" aria-label="Cerca nella guida" autocomplete="off"></div>
+  <a class="torna" href="gestione.html">← Area pizzeria</a>
+</div></header>
+
+<div class="wrap">
+  <nav class="indice" aria-label="Capitoli" id="indice"></nav>
+  <main id="main">
+    <div class="menu-mob"><select id="menu-mob" aria-label="Vai al capitolo"></select></div>
+    <div id="risultati"></div>
+
+    <div class="hero" id="inizia-hero">
+      <h1>Tutto quello che serve per usare l'app, spiegato semplice</h1>
+      <p>Cerca una parola in alto, apri un capitolo o consulta il glossario. Nell'area pizzeria, il <b>?</b> accanto a ogni sezione porta qui alla spiegazione giusta.</p>
+      <div class="vie">
+        <a class="via" href="#inizia"><b>Sono nuovo</b>Prova, primi passi e impostazioni</a>
+        <a class="via" href="#serata"><b>Stasera si lavora</b>Coda forno, banco, stampa</a>
+        <a class="via" href="#glossario"><b>Cosa vuol dire…?</b>Glossario dalla A alla Z</a>
+        <a class="via" href="#ascolta"><b>Preferisco ascoltare</b>Il manuale letto, in 9 parti</a>
+      </div>
+    </div>
+
+    <section class="cap" id="inizia" data-titolo="Iniziare" data-gruppo="Per iniziare">
+      <h2>Iniziare la prova di 2 mesi</h2>
+      <p class="lead">Gratis, senza carta di credito, e i clienti possono già fare ordini veri.</p>
+      <ol class="passi">
+        <li>Apri <b>prenota-pizza.onrender.com/gestione.html?prova=1</b>, oppure inquadra il QR del volantino e tocca "Hai una pizzeria? Provala gratis 2 mesi".</li>
+        <li>Scrivi email e password e tocca <b>Crea account</b>.</li>
+        <li>Apri l'email di conferma e tocca il link (se non c'è, guarda nello Spam).</li>
+        <li>Torna sulla pagina e accedi.</li>
+        <li>Scrivi nome della pizzeria, città, titolare e telefono, poi tocca <b>Attiva la prova gratuita</b>.</li>
+      </ol>
+      <p>Trovi già un listino di esempio: puoi provare subito la coda del forno e cambiarlo quando vuoi.</p>
+      <div class="esempio"><b>Esempio</b>Gino crea l'account alle 15:00. Alle 15:05 apre la <b>Pagina ordini</b>, ordina una Margherita come un cliente e dopo pochi secondi la vede nella Coda forno.</div>
+      <h3>Le pagine dell'app</h3>
+      <div class="tab-wrap"><table><thead><tr><th>Pagina</th><th>Chi la usa</th><th>Dove</th></tr></thead><tbody>
+        <tr><td><b>Area pizzeria</b></td><td>Titolare, banco, camerieri, pizzaioli</td><td>Computer o tablet al banco, telefono del cameriere</td></tr>
+        <tr><td><b>Pagina ordini</b></td><td>I clienti</td><td>Il loro telefono, dal QR o dal link</td></tr>
+        <tr><td><b>Pagina rider</b></td><td>I rider</td><td>Il loro telefono, con un link personale</td></tr>
+        <tr><td><b>Monitor reparto</b></td><td>Friggitoria, bevande…</td><td>Un tablet vicino alla postazione</td></tr>
+      </tbody></table></div>
+      <h3>La lista per partire (circa 30 minuti)</h3>
+      <ol class="passi">
+        <li><a href="#imp-pizzeria">Pizzeria</a>: orari e giorno di chiusura.</li>
+        <li><a href="#imp-forno">Forni e formati</a>: quante pizze entrano e quanto ci mettono.</li>
+        <li><a href="#imp-listino">Listino</a>: categorie, pizze e prezzi. <i>Mandaci la foto del menu e lo carichiamo noi.</i></li>
+        <li><a href="#imp-ingredienti">Ingredienti</a>: prezzi delle aggiunte e allergeni.</li>
+        <li><a href="#imp-persone">Pizzaioli e accessi</a>: chi lavora e chi entra nell'app.</li>
+        <li><a href="#imp-pagamenti">Pagamenti</a>: solo se vuoi ordini pagati online.</li>
+      </ol>
+      <div class="nota">Ogni modifica nelle Impostazioni si salva da sola appena lasci il campo.</div>
+    </section>
+
+    <section class="cap" id="impostazioni" data-titolo="Impostazioni" data-gruppo="Per iniziare">
+      <h2>Le impostazioni, scheda per scheda</h2>
+      <p class="lead">Si fanno una volta sola. Da qui l'app impara come lavora la tua pizzeria.</p>
+
+      <h3 id="imp-pizzeria">Pizzeria</h3>
+      <p>Scrivi <a href="#g-orari">apertura e chiusura</a>, il <a href="#g-giorno-chiusura">giorno di chiusura</a> e <a href="#g-giorni-prenotazione">fino a quanti giorni prima</a> si prenota. In fondo trovi il <a href="#g-link-ordini">link della pagina ordini</a> da condividere e quello del <a href="#g-totem">totem</a>. Con <a href="#g-prenotazioni-bloccate">Prenotazioni bloccate</a> chiudi una fascia oraria di un giorno preciso.</p>
+
+      <h3 id="imp-forno">Forni e formati</h3>
+      <p>È la scheda più importante: da qui l'app calcola l'orario di ogni ordine.</p>
+      <ul>
+        <li><b>Forni</b>: <a href="#g-posti-forno">posti</a>, <a href="#g-pizzaioli-solito">pizzaioli di solito</a>, <a href="#g-pizzaioli-ore">pizzaioli in certe ore</a> e <a href="#g-uso-forno">per chi prepara</a>.</li>
+        <li><b>Formati</b>: <a href="#g-preparazione">preparazione</a>, <a href="#g-cottura">cottura</a>, <a href="#g-posti-formato">posti nel forno</a>, <a href="#g-moltiplicatore">× aggiunte</a>, <a href="#g-gusti-max">gusti</a> e <a href="#g-suppl-gusti">supplemento più gusti</a>.</li>
+        <li><a href="#g-margine">Margine di sicurezza</a>: minuti in più su ogni orario promesso.</li>
+      </ul>
+      <div class="esempio"><b>Esempio</b>Forno da 6 posti, la famiglia ne occupa 2: entrano 6 normali, oppure 3 famiglia, oppure 2 famiglia e 2 normali. Con il forno libero, chi ordina alle 20:00 vede circa "pronta alle 20:10".</div>
+
+      <h3 id="imp-listino">Listino</h3>
+      <p>Le pizze sono divise in <a href="#g-categorie">categorie</a> che si aprono con un tocco. Dentro ogni categoria: + Aggiungi pizza, poi prezzo per ogni formato e ingredienti. Se una pizza non si fa in un formato, lascia vuoto quel prezzo. Qui imposti anche la <a href="#g-pizza-pers">pizza personalizzata</a> e il <a href="#g-piu-gusti-prezzo">prezzo delle pizze a più gusti</a>. Bibite, fritti e dolci vanno in <a href="#g-altro-menu">Altro menu</a>.</p>
+      <figure><img src="guida/listino.jpg" alt="Il listino con la categoria Classiche aperta" loading="lazy" width="1100" height="569"><figcaption>Il listino: categorie apribili, prezzi per formato e ingredienti di ogni pizza.</figcaption></figure>
+
+      <h3 id="imp-ingredienti">Ingredienti e impasti</h3>
+      <p>Il <a href="#g-ingredienti">prezzo di un ingrediente</a> vale quando il cliente lo aggiunge o lo toglie, su una pizza normale; sulla famiglia si moltiplica. Quando qualcosa finisce togli la spunta <a href="#g-disponibile">Disponibile</a>. Controlla gli <a href="#g-allergeni">allergeni</a> e confermali per mostrarli ai clienti.</p>
+      <div class="esempio"><b>Esempio</b>Prosciutto aggiunto 1,50 €: Margherita normale 6,00 + 1,50 = 7,50 €; famiglia con × 2: 13,00 + 3,00 = 16,00 €.</div>
+
+      <h3 id="imp-persone">Pizzaioli e accessi</h3>
+      <p>I <a href="#g-pizzaioli">nomi dei pizzaioli</a> servono per la Produttività. Gli <a href="#g-accessi">accessi</a> decidono chi entra: il titolare vede tutto, l'accesso Banco vede solo Coda forno e Sala. Per il titolare consigliamo la <a href="#g-due-passaggi">verifica in due passaggi</a>.</p>
+
+      <h3 id="imp-pagamenti">Pagamenti online</h3>
+      <p>Con <a href="#g-pagamenti">Stripe collegato</a> i clienti pagano con carta, Apple Pay, Google Pay o PayPal, e i soldi arrivano sul tuo conto. Poi scegli <a href="#g-modo-pagamento">come si paga</a>: solo al ritiro, il cliente sceglie, o sempre online. Senza Stripe si paga al ritiro e la consegna si prende solo al telefono.</p>
+    </section>
+
+    <section class="cap" id="cliente" data-titolo="Come ordina il cliente" data-gruppo="Il cliente">
+      <h2>Come ordina il cliente</h2>
+      <p class="lead">Nessuna app da scaricare: QR o link, e in un minuto l'ordine è fatto.</p>
+      <div class="due">
+        <ol class="passi">
+          <li>Apre la tua pagina: offerte, listino per categorie e ricerca.</li>
+          <li>Tocca una pizza: formato, impasto, ingredienti in più o in meno. Il prezzo si aggiorna.</li>
+          <li>Oppure <a href="#g-crea-pizza">si crea la sua pizza</a>, o mette <a href="#g-meta-e-meta">più gusti</a> nella stessa.</li>
+          <li>Aggiunge bibite, fritti e dolci.</li>
+          <li>Sceglie ritiro o domicilio e l'ora, oppure "Appena pronta".</li>
+          <li>Scrive nome e telefono, e paga online o al ritiro.</li>
+        </ol>
+        <figure class="tel"><img src="guida/cliente.jpg" alt="La pagina ordini sul telefono del cliente" loading="lazy" width="560" height="1211"><figcaption>La pagina ordini sul telefono.</figcaption></figure>
+      </div>
+      <h3>L'orario e il turno</h3>
+      <p>Prima di confermare il cliente vede l'<a href="#g-orario-ritiro">orario di ritiro</a>. Dopo, l'orario non cambia più e il cliente segue il <a href="#g-turno">turno in diretta</a>. Chi sceglie un'ora più tardi ha il suo posto riservato (<a href="#g-orario-scelto">orario scelto</a>), e le pizze di un ordine escono sempre insieme (<a href="#g-ordine-intero">un ordine non si spezza</a>).</p>
+      <div class="esempio"><b>Esempio</b>Alle 19:40 Marta ordina 2 Diavole e una metà Bufalina e metà Capricciosa: pronte alle 20:05. Alle 19:45 un cliente al banco ordina 6 pizze: escono dopo quelle di Marta.</div>
+      <h3>Il conto diviso</h3>
+      <p>Con più pizze nel carrello compare <a href="#g-conto-diviso">Dividi il conto</a>: in parti uguali o per nome. L'ordine e il pagamento restano uno.</p>
+    </section>
+
+    <section class="cap" id="serata" data-titolo="La serata e la Coda forno" data-gruppo="Durante il servizio">
+      <h2>La serata: la Coda forno</h2>
+      <p class="lead">Un cartellino per ordine, in ordine di orario. Quello in alto è il prossimo.</p>
+      <figure><img src="guida/coda.jpg" alt="La Coda forno durante il servizio" loading="lazy" width="1100" height="887"><figcaption>In alto forni, rider e i prossimi 60 minuti; sotto i cartellini.</figcaption></figure>
+      <h3>Gli stati di un ordine</h3>
+      <div class="flusso"><span>Ricevuto</span><i>Inizia →</i><span>In preparazione</span><i>Segna pronto →</i><span class="ac">Pronto</span><i>Ritirato / Servito →</i><span>Chiuso</span></div>
+      <div class="flusso"><span class="ac">Pronto</span><i>Parte il rider →</i><span>In consegna</span><i>Consegnato →</i><span>Chiuso</span></div>
+      <p>Si avanza con un solo pulsante. Se il cliente deve pagare, a Ritirato scegli contanti o POS. <b>Annulla</b> toglie l'ordine e libera il forno. Se state sforando compare <a href="#g-ritardo">Siamo in ritardo</a>.</p>
+      <div class="esempio"><b>Esempio</b>20:30 Salvatore tocca Inizia sul cartellino di Giulia. 20:36 le pizze escono: Segna pronto, e sul telefono di Giulia compare "Pronto". Giulia paga col bancomat: Ritirato · POS.</div>
+      <h3 id="stampa">Comande e stampa automatica</h3>
+      <p>In Impostazioni → Stampa attiva la <a href="#g-stampa">stampa automatica</a> sul computer della stampante: scontrino, <a href="#g-comanda">comande per reparto</a> o tutti e due. Le ristampe portano la scritta <a href="#g-copia">COPIA</a>. Per stampare senza conferma vedi <a href="#g-kiosk">questa voce</a>.</p>
+    </section>
+
+    <section class="cap" id="banco" data-titolo="Banco e telefono" data-gruppo="Durante il servizio">
+      <h2>Ordini al banco e al telefono</h2>
+      <p class="lead">In pochi secondi, nella stessa coda di quelli online.</p>
+      <ol class="passi">
+        <li>Nella Coda forno tocca <b>+ Nuovo ordine</b>.</li>
+        <li>Scegli <b>Al banco</b> o <b>Al telefono</b>.</li>
+        <li>In <b>Cerca il cliente</b> scrivi cognome, nome o parte del numero e toccalo.</li>
+        <li>Aggiungi le pizze, scegli ritiro o consegna e l'orario, conferma.</li>
+      </ol>
+      <figure><img src="guida/banco.jpg" alt="Ordine al telefono con la ricerca del cliente" loading="lazy" width="1100" height="773"><figcaption>Scrivendo "bianchi" compaiono i clienti con quel cognome.</figcaption></figure>
+      <p>Al banco e al telefono si paga al ritiro o al rider. Un cliente viene <a href="#g-cliente-salvato">salvato</a> quando l'ordine ha un numero di telefono.</p>
+    </section>
+
+    <section class="cap" id="sala" data-titolo="Sala e cameriere" data-gruppo="Durante il servizio">
+      <h2>Sala, tavoli e cameriere</h2>
+      <p class="lead">La pianta del locale con lo stato di ogni tavolo.</p>
+      <p>In Impostazioni → Sala e tavoli attiva gli <a href="#g-ordini-tavolo">ordini al tavolo</a>, aggiungi i <a href="#g-tavoli">tavoli</a> e stampa i <a href="#g-qr-tavolo">QR</a>. Nella scheda Sala vedi la pianta: con Sposta i tavoli li metti dove sono davvero.</p>
+      <figure><img src="guida/sala.jpg" alt="La pianta della sala con i tavoli colorati" loading="lazy" width="1100" height="646"><figcaption>Ogni colore è uno stato: verde libero, rosso occupato, blu prenotato, giallo conto chiesto, grigio da pulire.</figcaption></figure>
+      <h3>Chi aspetta il cameriere</h3>
+      <p>Segna Occupato il tavolo quando i clienti si siedono: se dopo 5 minuti non hanno ordinato, il tavolo lampeggia con <a href="#g-aspetta-cameriere">Da prendere l'ordine</a>. Il cameriere tocca il tavolo e <a href="#g-ordine-cameriere">+ Ordina per questo tavolo</a>: dopo l'invio torna da solo alla pianta.</p>
+    </section>
+
+    <section class="cap" id="consegna" data-titolo="Consegne e rider" data-gruppo="Durante il servizio">
+      <h2>Consegna a domicilio e rider</h2>
+      <p class="lead">Le pizze escono dal forno quando il rider può partire, così non si freddano.</p>
+      <div class="due">
+        <div>
+          <p>In Impostazioni → Consegna a domicilio: <a href="#g-costo-consegna">costo e soglie</a>, <a href="#g-viaggio">minuti di viaggio</a>, <a href="#g-cap">CAP</a>, <a href="#g-rider-numero">quanti rider</a>, <a href="#g-tra-consegne">minuti tra una consegna e l'altra</a> e il <a href="#g-margine-consegna">margine prima della partenza</a>.</p>
+          <p>In <a href="#g-i-tuoi-rider">I tuoi rider</a> ognuno ha il suo link. Sulla sua pagina: aspetta che sia pronta, tocca <b>Parto</b> (si apre Google Maps), alla consegna tocca <b>Consegnata</b> o segna come ha pagato il cliente.</p>
+          <p>Il pulsante del POS compare solo con <a href="#g-rider-pos">I rider hanno il POS</a>. L'app segue i <a href="#g-tempi-veri">tempi veri</a> del rider e conta come un solo giro le consegne partite insieme.</p>
+        </div>
+        <figure class="tel"><img src="guida/rider.jpg" alt="La pagina del rider" loading="lazy" width="560" height="976"><figcaption>La pagina del rider sul telefono.</figcaption></figure>
+      </div>
+      <div class="esempio"><b>Esempio</b>12 minuti di viaggio, consegna chiesta per le 21:00: il rider deve partire alle 20:48 e l'app fa uscire le pizze per quell'ora.</div>
+    </section>
+
+    <section class="cap" id="reparti" data-titolo="Reparti e monitor" data-gruppo="Durante il servizio">
+      <h2>Reparti e monitor della cucina</h2>
+      <p class="lead">Fritti e pizze dello stesso ordine pronti insieme.</p>
+      <p>In Impostazioni → Altro menu crea un <a href="#g-reparti">reparto</a> (per esempio Friggitoria) con i suoi <a href="#g-minuti-reparto">minuti di solito</a> e scegli quali categorie prepara. Un prodotto più lento o più veloce ha i suoi <a href="#g-minuti-prodotto">minuti</a>. Apri il link del monitor su un tablet vicino alla postazione.</p>
+      <figure><img src="guida/monitor.jpg" alt="Il monitor della friggitoria" loading="lazy" width="960" height="430"><figcaption>Il monitor dice a che ora iniziare ogni cosa.</figcaption></figure>
+      <div class="esempio"><b>Esempio</b>Pizze pronte alle 21:00, supplì 6 minuti, patatine 4: il monitor dice supplì alle 20:54 e patatine alle 20:56.</div>
+    </section>
+
+    <section class="cap" id="cassa" data-titolo="Cassa, clienti e fedeltà" data-gruppo="Dopo il servizio">
+      <h2>Cassa, clienti e fedeltà</h2>
+      <p class="lead">I conti della serata e gli strumenti per far tornare i clienti. Le vede solo il titolare.</p>
+      <h3>La cassa</h3>
+      <p>La <a href="#g-cassa">Cassa</a> divide l'incasso in contanti, POS e online, mostra gli ordini da segnare e i contanti dei rider. In fondo la <a href="#g-chiusura-cassa">chiusura di cassa</a> e il file per il commercialista.</p>
+      <figure><img src="guida/cassa.jpg" alt="La cassa della serata" loading="lazy" width="1100" height="926"><figcaption>Totali, ordini da segnare e chiusura con la differenza tra contanti attesi e contati.</figcaption></figure>
+      <h3>Clienti e offerte</h3>
+      <p>Nella scheda <a href="#g-clienti">Clienti</a> trovi chi ha ordinato, con i <a href="#g-timbri">timbri</a> e il pulsante WhatsApp. Le <a href="#g-fedelta">offerte</a> si attivano una per una:</p>
+      <div class="tab-wrap"><table><thead><tr><th>Offerta</th><th>Esempio</th></tr></thead><tbody>
+        <tr><td><a href="#g-tessera">Tessera a timbri</a></td><td>Ogni 10 pizze, una gratis</td></tr>
+        <tr><td><a href="#g-timbri-doppi">Timbri doppi</a></td><td>Il martedì ogni pizza vale 2 timbri</td></tr>
+        <tr><td><a href="#g-fasce-tranquille">Fasce tranquille</a></td><td>−10% dalle 18:00 alle 19:00</td></tr>
+        <tr><td><a href="#g-porta-amico">Porta un amico</a></td><td>3 € a lui e 3 € a te</td></tr>
+        <tr><td><a href="#g-ci-manchi">Ci manchi</a></td><td>−15% dopo 30 giorni senza ordini</td></tr>
+        <tr><td><a href="#g-codici-sconto">Codici sconto</a></td><td>PIZZA5: 5 € su almeno 25 €</td></tr>
+      </tbody></table></div>
+      <p>La <a href="#g-produttivita">Produttività</a> mostra ordini e tempi di ogni pizzaiolo.</p>
+    </section>
+
+    <section class="cap faq" id="faq" data-titolo="Domande frequenti" data-gruppo="Aiuto">
+      <h2>Domande frequenti</h2>
+      <details><summary>Il cliente deve scaricare un'app?</summary><p>No: apre il link o inquadra il QR e ordina dal browser del telefono.</p></details>
+      <details><summary>A metà serata finisce un ingrediente: cosa faccio?</summary><p>In Impostazioni → Ingredienti togli la spunta Disponibile: le pizze che lo usano diventano non disponibili finché non la rimetti.</p></details>
+      <details><summary>Ho troppi ordini e il forno non regge.</summary><p>L'app non accetta più pizze di quante il forno ne cuoce: i nuovi clienti vedono un orario più avanti. Per chiudere una fascia usa Prenotazioni bloccate.</p></details>
+      <details><summary>Chi ordina al telefono passa davanti a chi ha ordinato online?</summary><p>No. Ogni ordine prende il primo posto libero dopo quelli già in coda, da qualsiasi canale arrivi.</p></details>
+      <details><summary>Il cliente deve tenere aperta la pagina dell'ordine?</summary><p>No. L'orario confermato non cambia; se la pizzeria fosse in ritardo lo vede riaprendo la pagina, o con una notifica se ha toccato "Avvisami".</p></details>
+      <details><summary>Posso cambiare un prezzo durante la serata?</summary><p>Sì: vale per gli ordini nuovi, quelli in coda restano come sono.</p></details>
+      <details><summary>Il personale del banco vede gli incassi?</summary><p>No. L'accesso Banco vede solo Coda forno e Sala.</p></details>
+      <details><summary>La cassa sostituisce il registratore di cassa?</summary><p>No, è un riepilogo per i tuoi conti: lo scontrino fiscale si fa sempre con il registratore.</p></details>
+      <details><summary>Dove arrivano i soldi dei pagamenti online?</summary><p>Sul conto Stripe della pizzeria, collegato al tuo conto in banca.</p></details>
+      <details><summary>Cosa succede dopo i 2 mesi di prova?</summary><p>Ti contattiamo prima della scadenza. Se continui, l'abbonamento è mensile con carta e lo gestisci in Impostazioni → Abbonamento.</p></details>
+      <h3>Hai bisogno di aiuto?</h3>
+      <div class="contatto"><div><b>Lucio · 388 578 4611</b><br>Per domande, per configurare la pizzeria o per caricare il tuo menu: mandaci la foto del menu cartaceo e lo carichiamo noi.</div></div>
+    </section>
+
+    <section class="cap" id="glossario" data-titolo="Glossario" data-gruppo="Aiuto">
+      <h2>Glossario</h2>
+      <p class="lead">Ogni parola dell'app, spiegata in due righe con un esempio. Tocca una voce per aprirla.</p>
+      <div class="gl-barra" id="gl-barra" role="group" aria-label="Filtra il glossario"></div>
+      <div class="gl" id="gl"></div>
+    </section>
+
+    <section class="cap" id="ascolta" data-titolo="Ascolta il manuale" data-gruppo="Aiuto">
+      <h2>Ascolta il manuale</h2>
+      <p class="lead">Il manuale letto ad alta voce, in 9 parti: utile da far ascoltare a chi lavora con te.</p>
+      <div id="audio-lista"></div>
+    </section>
+  </main>
+</div>
+
+<script src="aiuto.js"></script>
+<script>
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const SEZ = Object.fromEntries($$('section.cap').map(s => [s.id, s.dataset.titolo]));
+
+// indice laterale e menu per telefono
+(() => {
+  let html = '', opt = '', gruppo = '';
+  for (const s of $$('section.cap')) {
+    if (s.dataset.gruppo !== gruppo) { gruppo = s.dataset.gruppo; html += `<div class="gruppo">${esc(gruppo)}</div>`; opt += `<optgroup label="${esc(gruppo)}">`; }
+    html += `<a href="#${s.id}" data-s="${s.id}">${esc(s.dataset.titolo)}</a>`;
+    opt += `<option value="${s.id}">${esc(s.dataset.titolo)}</option>`;
+  }
+  $('#indice').innerHTML = html; $('#menu-mob').innerHTML = '<option value="">Vai a un capitolo…</option>' + opt;
+  $('#menu-mob').addEventListener('change', e => { if (e.target.value) location.hash = e.target.value; });
+  const io = new IntersectionObserver(es => es.forEach(e => {
+    if (!e.isIntersecting) return;
+    $$('#indice a').forEach(a => a.classList.toggle('on', a.dataset.s === e.target.id));
+    $('#menu-mob').value = e.target.id;
+  }), { rootMargin: '-40% 0px -55% 0px' });
+  $$('section.cap').forEach(s => io.observe(s));
+})();
+
+// glossario dalla A alla Z, con filtro per argomento
+const VOCI = [...window.AIUTO].sort((a, b) => a.t.localeCompare(b.t, 'it'));
+let filtro = '';
+function vGlossario() {
+  const usati = [...new Set(VOCI.map(v => v.sez))];
+  $('#gl-barra').innerHTML = `<button data-f="" class="${filtro ? '' : 'on'}">Tutto</button>` + usati.map(s => `<button data-f="${s}" class="${filtro === s ? 'on' : ''}">${esc(SEZ[s] || s)}</button>`).join('');
+  $('#gl').innerHTML = VOCI.filter(v => !filtro || v.sez === filtro).map(v => `<details class="voce" id="g-${v.id}"><summary>${esc(v.t)}</summary>
+    <p>${esc(v.d)}</p>${v.es ? `<p class="es"><b>Esempio.</b> ${esc(v.es)}</p>` : ''}
+    ${SEZ[v.sez] ? `<a class="vai" href="#${v.sez}">Nel capitolo: ${esc(SEZ[v.sez])} →</a>` : ''}</details>`).join('');
+}
+$('#gl-barra').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; filtro = b.dataset.f; vGlossario(); });
+vGlossario();
+
+// i link #g-… aprono la voce e la evidenziano (anche quando arrivi dal "?" dell'area pizzeria)
+function vaiHash() {
+  const id = decodeURIComponent(location.hash.slice(1)); if (!id) return;
+  if (id.startsWith('g-') && !document.getElementById(id)) { filtro = ''; vGlossario(); }
+  const el = document.getElementById(id); if (!el) return;
+  if (el.tagName === 'DETAILS') el.open = true;
+  el.scrollIntoView({ block: 'start' });
+  el.classList.add('lampo'); setTimeout(() => el.classList.remove('lampo'), 1800);
+}
+addEventListener('hashchange', vaiHash);
+addEventListener('load', vaiHash);
+
+// ricerca in tutta la guida
+const testoSez = Object.fromEntries($$('section.cap').filter(s => s.id !== 'glossario').map(s => [s.id, s.innerText.toLowerCase()]));
+let tCerca;
+$('#cerca').addEventListener('input', e => { clearTimeout(tCerca); tCerca = setTimeout(() => cerca(e.target.value), 120); });
+function cerca(q) {
+  q = q.trim().toLowerCase();
+  if (q.length < 2) { $('#risultati').innerHTML = ''; return; }
+  const voci = VOCI.filter(v => (v.t + ' ' + v.d + ' ' + (v.es || '') + ' ' + v.l.join(' ')).toLowerCase().includes(q));
+  const capitoli = Object.keys(testoSez).filter(id => testoSez[id].includes(q));
+  const ev = t => esc(t).replace(new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), m => `<mark>${m}</mark>`);
+  $('#risultati').innerHTML = `<div class="risultati" role="region" aria-live="polite"><h2>Risultati per “${esc(q)}”</h2>
+    ${!voci.length && !capitoli.length ? '<p>Nessun risultato. Prova con un\'altra parola, oppure chiama Lucio al 388 578 4611.</p>' : ''}
+    ${voci.length ? `<p><b>Nel glossario</b></p><ul>${voci.slice(0, 12).map(v => `<li><a href="#g-${v.id}">${ev(v.t)}</a> — ${ev(v.d.slice(0, 110))}${v.d.length > 110 ? '…' : ''}</li>`).join('')}</ul>` : ''}
+    ${capitoli.length ? `<p><b>Nei capitoli</b></p><ul>${capitoli.map(id => `<li><a href="#${id}">${esc(SEZ[id])}</a></li>`).join('')}</ul>` : ''}</div>`;
+}
+
+// il manuale da ascoltare
+const AUDIO = [['01_Benvenuto', 'Benvenuto'], ['02_Iniziare_la_prova', 'Iniziare la prova'], ['03_Impostazioni_essenziali', 'Le impostazioni essenziali'], ['04_Come_ordina_il_cliente', 'Come ordina il cliente'], ['05_La_serata_e_la_coda_del_forno', 'La serata e la Coda forno'], ['06_Banco_e_telefono', 'Banco e telefono'], ['07_Sala_consegne_e_reparti', 'Sala, consegne e reparti'], ['08_Cassa_clienti_e_fedelta', 'Cassa, clienti e fedeltà'], ['09_Domande_frequenti', 'Domande frequenti']];
+$('#audio-lista').innerHTML = AUDIO.map(([f, t], i) => `<div class="audio"><b style="color:var(--fg);min-width:200px">${i + 1}. ${esc(t)}</b><audio controls preload="none" src="guida/audio/${f}.mp3"></audio></div>`).join('');
+</script>
+</body>
+</html>
