@@ -41,6 +41,14 @@ main{min-width:0}
 section.cap{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:26px 28px;margin-bottom:22px}
 section.cap h2{font-size:27px;margin-bottom:6px}
 section.cap h3{font-size:19px;margin:24px 0 6px}
+.vid-griglia{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px;margin-top:14px}
+.vid-gruppo{grid-column:1/-1;margin:10px 0 -4px;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:#8a6f5a;font-weight:700}
+.vid-card{display:block;text-align:left;border:1px solid #e6d9cb;background:#fff;border-radius:12px;overflow:hidden;padding:0;cursor:pointer;font:inherit;color:inherit}
+.vid-card:hover{border-color:#c9b8a6;box-shadow:0 4px 14px rgba(60,30,10,.1)}
+.vid-card img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;background:#f3ede6}
+.vid-card span{display:block;padding:8px 10px 10px;font-weight:600;font-size:14px;line-height:1.3}
+.vid-card span::before{content:"▶ ";color:#b8401f}
+.vid-sotto{margin:8px 0 2px;display:flex;flex-wrap:wrap;gap:8px}
 .lead{color:var(--muted);margin:0 0 6px;font-size:16.5px}
 .audio{display:flex;align-items:center;gap:10px;background:var(--soft);border-radius:12px;padding:8px 12px;margin:12px 0 4px;font-size:13.5px;color:var(--muted);flex-wrap:wrap}
 .audio audio{height:34px;flex:1;min-width:220px}
@@ -123,6 +131,7 @@ mark{background:#ffe58a;color:inherit;border-radius:3px}
         <a class="via" href="#inizia"><b>Sono nuovo</b>Prova, primi passi e impostazioni</a>
         <a class="via" href="#serata"><b>Stasera si lavora</b>Coda forno, banco, stampa</a>
         <a class="via" href="#glossario"><b>Cosa vuol dire…?</b>Glossario dalla A alla Z</a>
+        <a class="via" href="#video"><b>Fammi vedere</b>22 video brevi, uno per scheda</a>
         <a class="via" href="#ascolta"><b>Preferisco ascoltare</b>Il manuale letto, in 9 parti</a>
       </div>
     </div>
@@ -302,6 +311,12 @@ mark{background:#ffe58a;color:inherit;border-radius:3px}
       <div class="contatto"><div><b>Lucio · 388 578 4611</b><br>Per domande, per configurare la pizzeria o per caricare il tuo menu: mandaci la foto del menu cartaceo e lo carichiamo noi.</div></div>
     </section>
 
+    <section class="cap" id="video" data-titolo="Video, scheda per scheda" data-gruppo="Aiuto">
+      <h2>Video, scheda per scheda</h2>
+      <p>Ogni video dura meno di un minuto: si vede la schermata, il puntatore che tocca i pulsanti e una voce che spiega cosa sta facendo. Li trovi anche nell'area pizzeria, con il pulsante <b>▶ Guarda come si fa</b> accanto al titolo di ogni scheda.</p>
+      <div class="vid-griglia" id="vid-griglia"></div>
+    </section>
+
     <section class="cap" id="glossario" data-titolo="Glossario" data-gruppo="Aiuto">
       <h2>Glossario</h2>
       <p class="lead">Ogni parola dell'app, spiegata in due righe con un esempio. Tocca una voce per aprirla.</p>
@@ -339,6 +354,23 @@ const SEZ = Object.fromEntries($$('section.cap').map(s => [s.id, s.dataset.titol
     $('#menu-mob').value = e.target.id;
   }), { rootMargin: '-40% 0px -55% 0px' });
   $$('section.cap').forEach(s => io.observe(s));
+})();
+
+// video: un pulsante sotto ogni capitolo che ne ha uno, e la griglia con tutti
+(() => {
+  const DOVE = { '#imp-pizzeria': ['imp_pizzeria'], '#imp-forno': ['imp_forno'], '#imp-listino': ['imp_listino', 'imp_menu'], '#imp-ingredienti': ['imp_ingredienti'],
+    '#imp-persone': ['imp_persone'], '#imp-pagamenti': ['imp_pagamenti', 'imp_abbonamento'], '#cliente > h2': ['cliente'], '#serata > h2': ['coda'], '#stampa': ['imp_stampa'],
+    '#banco > h2': ['banco'], '#sala > h2': ['sala', 'imp_sala'], '#consegna > h2': ['imp_consegna', 'rider'], '#reparti > h2': ['imp_menu', 'monitor'],
+    '#cassa > h2': ['cassa', 'clienti', 'prod', 'imp_offerte', 'imp_whatsapp'] };
+  const corto = id => window.VIDEO[id].replace('Impostazioni: ', '');
+  for (const [sel, ids] of Object.entries(DOVE)) {
+    const h = document.querySelector(sel); if (!h) continue;
+    h.insertAdjacentHTML('afterend', `<div class="vid-sotto">${ids.map(id => `<button type="button" class="video-btn" data-video="${id}">▶ Video: ${esc(corto(id))}</button>`).join('')}</div>`);
+  }
+  const GR = [['Durante il servizio', ['coda', 'banco', 'sala', 'monitor', 'rider', 'cliente']], ['Dopo il servizio', ['cassa', 'clienti', 'prod']],
+    ['Impostazioni', Object.keys(window.VIDEO).filter(k => k.startsWith('imp_'))]];
+  $('#vid-griglia').innerHTML = GR.map(([g, ids]) => `<div class="vid-gruppo">${esc(g)}</div>` + ids.map(id =>
+    `<button type="button" class="vid-card" data-video="${id}"><img src="guida/video/${id}.jpg" alt="" loading="lazy"><span>${esc(corto(id))}</span></button>`).join('')).join('');
 })();
 
 // glossario dalla A alla Z, con filtro per argomento

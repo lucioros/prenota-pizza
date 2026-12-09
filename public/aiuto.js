@@ -225,3 +225,39 @@ window.AIUTO = [
   { id: 'sospeso', t: 'Area gestione pizzeria bloccata', l: [], sez: 'faq',
     d: 'Se l\'account è sospeso l\'area pizzeria mostra solo questa schermata e non arrivano ordini. Listino, clienti e impostazioni restano salvati: alla riattivazione ritrovi tutto.' }
 ];
+
+// ---------- video della guida: uno per ogni scheda ----------
+window.VIDEO = {
+  coda: 'La Coda forno', banco: 'Ordini al banco e al telefono', sala: 'La Sala', cassa: 'La Cassa', clienti: 'I Clienti', prod: 'La Produttività',
+  cliente: 'Come ordina il cliente', rider: 'La pagina del rider', monitor: 'Il monitor del reparto',
+  imp_pizzeria: 'Impostazioni: Pizzeria', imp_forno: 'Impostazioni: Forni e formati', imp_persone: 'Impostazioni: Pizzaioli e accessi', imp_sala: 'Impostazioni: Sala e tavoli',
+  imp_listino: 'Impostazioni: Listino', imp_menu: 'Impostazioni: Altro menu e reparti', imp_ingredienti: 'Impostazioni: Ingredienti e impasti',
+  imp_consegna: 'Impostazioni: Consegna a domicilio', imp_stampa: 'Impostazioni: Stampa', imp_pagamenti: 'Impostazioni: Pagamenti',
+  imp_abbonamento: 'Impostazioni: Abbonamento', imp_offerte: 'Impostazioni: Fedeltà e offerte', imp_whatsapp: 'Impostazioni: Messaggi WhatsApp'
+};
+window.videoSrc = id => (location.pathname.includes('/guida/') ? '' : 'guida/') + 'video/' + id + '.mp4';
+window.apriVideo = function (id) {
+  document.getElementById('video-pop')?.remove();
+  const t = window.VIDEO[id]; if (!t) return;
+  const prima = document.activeElement;
+  const d = document.createElement('div'); d.id = 'video-pop'; d.className = 'video-ombra';
+  d.innerHTML = `<div class="video-card" role="dialog" aria-modal="true" aria-label="Video: ${t.replace(/"/g, '&quot;')}">
+    <div class="video-testa"><b>▶ ${t.replace(/</g, '&lt;')}</b><button type="button" class="video-x" aria-label="Chiudi il video">×</button></div>
+    <video src="${window.videoSrc(id)}" controls autoplay playsinline preload="auto"></video></div>`;
+  const chiudi = () => { d.querySelector('video')?.pause(); d.remove(); removeEventListener('keydown', tasto, true); prima?.focus?.(); };
+  const tasto = e => { if (e.key === 'Escape') { e.stopPropagation(); chiudi(); } };
+  d.addEventListener('click', e => { if (e.target === d || e.target.closest('.video-x')) chiudi(); });
+  addEventListener('keydown', tasto, true);
+  document.body.appendChild(d); d.querySelector('.video-x').focus();
+};
+(function () {
+  const css = `.video-ombra{position:fixed;inset:0;z-index:9999;background:rgba(20,14,10,.72);display:flex;align-items:center;justify-content:center;padding:16px}
+  .video-card{background:#fff;border-radius:14px;overflow:hidden;width:min(1000px,100%);box-shadow:0 20px 60px rgba(0,0,0,.4)}
+  .video-testa{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;font:600 15px/1.3 system-ui,sans-serif;color:#2b1d14}
+  .video-x{border:0;background:#f3ede6;color:#2b1d14;width:34px;height:34px;border-radius:50%;font-size:22px;line-height:1;cursor:pointer}
+  .video-card video{display:block;width:100%;aspect-ratio:16/9;background:#000;max-height:calc(100vh - 90px)}
+  .video-btn{display:inline-flex;align-items:center;gap:6px;border:1px solid #c9b8a6;background:#fff8ef;color:#8a2c14;border-radius:999px;padding:4px 12px;font:600 13px/1.4 system-ui,sans-serif;cursor:pointer;vertical-align:middle;white-space:nowrap}
+  .video-btn:hover{background:#ffeed8}`;
+  const s = document.createElement('style'); s.textContent = css; document.head.appendChild(s);
+  document.addEventListener('click', e => { const b = e.target.closest('[data-video]'); if (b) { e.preventDefault(); window.apriVideo(b.dataset.video); } });
+})();

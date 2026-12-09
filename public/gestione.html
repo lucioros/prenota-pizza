@@ -597,7 +597,15 @@ function mettiAiuti() {
     if (a.scheda && (view !== 'imp' || impTab !== a.scheda)) return;
     visti.add(a.id);
     el.insertAdjacentHTML('beforeend', ` <button type="button" class="aiuto-btn" data-act="aiuto" data-k="${a.id}" aria-label="Cos'è: ${esc(a.t)}" title="Cos'è?">?</button>`);
-  });
+  });  // il video della scheda aperta, accanto al titolo
+  const IMPV = { generale: 'imp_pizzeria' };
+  const vid = view === 'imp' ? (IMPV[impTab] || 'imp_' + impTab) : ({ coda: 'coda', sala: 'sala', cassa: 'cassa', clienti: 'clienti', prod: 'prod' })[view];
+  const h = main.querySelector('h1');
+  if (h && vid && window.VIDEO?.[vid] && !main.querySelector('.video-btn')) {
+    const t = view === 'imp' ? main.querySelector('.subtabs') : h;
+    const btn = ` <button type="button" class="video-btn" data-video="${vid}" title="Guarda un esempio">▶ Guarda come si fa</button>`;
+    if (view === 'imp' && t) t.insertAdjacentHTML('afterend', `<p style="margin:10px 0 0">${btn}</p>`); else h.insertAdjacentHTML('beforeend', btn);
+  }
 }
 function apriAiuto(id) {
   document.getElementById('aiuto-pop')?.remove();
