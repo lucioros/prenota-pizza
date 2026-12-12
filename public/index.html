@@ -24,6 +24,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script src="common.js"></script>
+<script src="app.js"></script>
 <script src="pizza-art.js"></script>
 <script>
 const TOTEM_KEY = params.get('totem') || '', TOTEM = !!TOTEM_KEY && TOTEM_KEY !== '0';
@@ -201,6 +202,7 @@ function render() {
   document.title = P.nome;
   $('#brand').textContent = P.nome;
   logoPizzeria(P, { banner: true });
+  if (!TOTEM && !BANCO && !TAV_COD && !P.sospesa && window.appInstallabile) appInstallabile({ id: 'ordina-' + P.slug, nome: P.nome, corto: P.nome, start: 'index.html?p=' + encodeURIComponent(P.slug), logo: P.logo_url, righe: ['Ordina', 'la pizza'], invito: 'Metti ' + P.nome + ' sul telefono' });
   $('#modo').textContent = BANCO ? 'Ordine preso dalla pizzeria' : CAMERIERE ? 'Ordine del cameriere' : TAV_COD ? 'Ordina al tavolo · ' + TAVOLO : TOTEM ? 'Ordina qui' : consegnaAttiva() ? 'Asporto e consegna a domicilio' : 'Ordina da asporto';
   $('#tabs').innerHTML = BANCO ? `<a class="tab" href="gestione.html">← Coda forno</a>` : '';
   if (BANCO) $('#banner').hidden = true; document.body.classList.toggle('banco', BANCO);

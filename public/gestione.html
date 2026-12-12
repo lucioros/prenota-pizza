@@ -23,6 +23,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script src="common.js"></script>
+<script src="app.js"></script>
 <script src="mfa.js"></script>
 <script src="stampa.js"></script>
 <script src="pizza-art.js"></script>
@@ -1248,6 +1249,7 @@ function render() {
   const t = (id, l) => `<button class="tab" data-act="view" data-v="${id}" aria-current="${view === id}">${l}</button>`;
   $('#brand').textContent = P ? P.nome : 'Prenota la Pizza';
   logoPizzeria(P);
+  if (P && !GUARDA && window.appInstallabile) appInstallabile({ id: 'gestione-' + P.slug, nome: P.nome + ' · Gestione', corto: 'Gestione', start: 'gestione.html', logo: P.logo_url, righe: ['Area', 'pizzeria'], invito: 'Installa l\'area pizzeria su questo dispositivo' });
   if (P && !TITOLARE() && !['coda', 'sala'].includes(view)) view = 'coda';
   $('#tabs').innerHTML = utente ? (P ? t('coda', 'Coda forno') + (tavoli.some(x => x.attivo) && P.servizio_tavolo ? t('sala', 'Sala') : '') + (TITOLARE() ? t('cassa', 'Cassa') + t('clienti', 'Clienti') + t('prod', 'Produttività') + t('imp', 'Impostazioni') : '') + `<a class="tab" href="./?p=${encodeURIComponent(P.slug)}" target="_blank" rel="noopener">Pagina ordini</a><a class="tab" href="guida.html" target="_blank" rel="noopener" title="Guida all'uso dell'app">? Guida</a>` : '')
     + (IS_ADMIN ? `<a class="tab" href="admin.html">Pannello creatore</a>` : '')

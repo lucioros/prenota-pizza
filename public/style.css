@@ -689,3 +689,12 @@ header[hidden]{display:none}
 .agg-apri small{display:block;font-size:13px;color:var(--muted);margin-top:2px}
 .agg-piu{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--accent);color:var(--accent-ink);font-size:20px;font-weight:700;line-height:1}
 .agg-lista{display:flex;flex-direction:column;gap:12px;padding:12px 14px 14px;border:1.5px solid var(--line);border-top:0;border-radius:0 0 12px 12px}
+
+/* invito a installare l'app */
+.app-barra{position:fixed;z-index:30;left:max(12px,env(safe-area-inset-left,0px));right:max(12px,env(safe-area-inset-right,0px));bottom:calc(12px + env(safe-area-inset-bottom,0px));max-width:520px;margin:0 auto;display:flex;align-items:center;gap:12px;padding:10px 10px 10px 12px;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:16px;box-shadow:0 10px 30px rgb(0 0 0 / .18)}
+.app-barra img{flex:none;width:44px;height:44px;border-radius:11px}
+.app-txt{flex:1;min-width:0}
+.app-txt b{display:block;font-size:15px;line-height:1.25}
+.app-txt small{display:block;font-size:13px;color:var(--muted);margin-top:2px}
+.app-no{flex:none;width:36px;height:36px;border:0;border-radius:50%;background:var(--sunk);color:var(--ink);font-size:20px;line-height:1;cursor:pointer}
+body.totem .app-barra{display:none}
