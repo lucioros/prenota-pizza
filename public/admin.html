@@ -21,6 +21,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="common.js"></script>
+<script src="app.js"></script>
 <script src="mfa.js"></script>
 <script src="pizza-art.js"></script>
 <script>
@@ -183,6 +184,7 @@ function vNuova() {
 }
 
 function render() {
+  if (window.appInstallabile) appInstallabile({ id: 'creatore', nome: 'Prenota la Pizza · Creatore', corto: 'Creatore', start: 'admin.html', righe: ['Pannello', 'creatore'], invito: 'Installa il pannello creatore su questo computer' });
   $('#logo').innerHTML = pizzaSVG([{ nome: 'Basilico' }], { seme: 'logo' });
   $('#tabs').innerHTML = utente ? `<a class="tab" href="gestione.html">Area pizzeria</a><button class="tab totem-btn" data-act="esci">Esci</button>` : '';
   if (!utente) { $('#main').innerHTML = vLogin(); $('#auth-form').addEventListener('submit', accedi); return; }
