@@ -680,3 +680,12 @@ header[hidden]{display:none}
 .guida-banner .aiuto-btn{cursor:default;margin:0 2px}
 .guida-banner-az{display:flex;gap:8px;flex-wrap:wrap}
 .guida-banner a.primary{color:#fff}
+
+/* pizza: ingredienti extra dietro un pulsante */
+.agg-apri{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:12px 14px;border:1.5px dashed var(--line);border-radius:12px;background:transparent;color:inherit;font:inherit;cursor:pointer}
+.agg-apri:hover{border-style:solid}
+.agg-apri[aria-expanded="true"]{border-style:solid;border-bottom-left-radius:0;border-bottom-right-radius:0}
+.agg-apri b{display:block;font-size:15px}
+.agg-apri small{display:block;font-size:13px;color:var(--muted);margin-top:2px}
+.agg-piu{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--accent);color:var(--accent-ink);font-size:20px;font-weight:700;line-height:1}
+.agg-lista{display:flex;flex-direction:column;gap:12px;padding:12px 14px 14px;border:1.5px solid var(--line);border-top:0;border-radius:0 0 12px 12px}

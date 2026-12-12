@@ -803,8 +803,8 @@ function disegnaModal() {
       <div class="grp"><span class="label">Formato</span><div class="seg">${fOpt}</div></div>
       ${pz && formatiMulti().length ? `<button class="ghost small dividi" data-act="dividi">🍕 Dividila in più gusti${(() => { const x = formatiMulti().find(z => z.id === B.formato) || formatiMulti()[0]; return x && +x.supplemento_gusti ? ` <small>+${eur(x.supplemento_gusti)}</small>` : ''; })()}</button>` : ''}
       ${iOpt ? `<div class="grp"><span class="label">Impasto</span><div class="seg">${iOpt}</div></div>` : ''}
-      ${base.length ? `<div class="grp"><span class="label">Ingredienti inclusi · tocca per toglierli${P.sconto_tolti ? ', il prezzo scende' : ''}</span><div class="chips">${inclusi}</div></div>` : ''}
-      <div class="grp"><span class="label">${pz ? 'Aggiungi' : 'Scegli gli ingredienti'}</span>${gruppi}</div>
+      ${base.length ? `<div class="grp"><span class="label">Gli ingredienti · tocca quelli che vuoi togliere${P.sconto_tolti ? ', il prezzo scende' : ''}</span><div class="chips">${inclusi}</div></div>` : ''}
+      ${pz ? vAggiunte(B, gruppi, 'Vuoi aggiungere ingredienti?') : `<div class="grp"><span class="label">Scegli gli ingredienti</span>${gruppi}</div>`}
     </div>
     <div class="sheet-f">
       <div class="step"><button data-act="qta" data-d="-1" aria-label="Meno">−</button><span>${B.qta}</span><button data-act="qta" data-d="1" aria-label="Più">+</button></div>
@@ -812,6 +812,16 @@ function disegnaModal() {
       <button class="ghost" data-act="chiudi">Annulla</button>
       <button class="primary" data-act="aggiungi">Aggiungi all'ordine</button>
     </div></div></div>`;
+}
+
+// ingredienti da aggiungere: per una pizza del listino restano chiusi dietro un pulsante, così il cliente vede solo quelli della pizza
+function vAggiunte(c, gruppi, titolo) {
+  const n = c.aggiunte.length, nomi = c.aggiunte.map(id => G(id)?.nome).filter(Boolean).join(', ');
+  const aperto = B.vediAgg || false;
+  return `<div class="grp agg-box">
+    <button type="button" class="agg-apri" data-act="vediAgg" aria-expanded="${aperto}"><span class="agg-piu" aria-hidden="true">${aperto ? '−' : '+'}</span>
+      <span><b>${n ? titolo.replace('Vuoi aggiungere', 'Aggiungi altri') : titolo}</b>${n ? `<small>Aggiunti: ${esc(nomi)}</small>` : `<small>${aperto ? 'Scegli qui sotto, tocca di nuovo per chiudere' : 'Tocca per vedere gli ingredienti extra'}</small>`}</span></button>
+    ${aperto ? `<div class="agg-lista">${gruppi}</div>` : ''}</div>`;
 }
 
 // ---------- pizza a più gusti ----------
@@ -852,8 +862,8 @@ function vMulti() {
       <div class="grp"><span class="label">I gusti · tocca un gusto per sceglierlo e cambiarlo</span><div class="gusti-tabs">${tabs}</div></div>
       <div class="gusto-box">
         <div class="grp"><span class="label">Gusto ${B.att + 1}: scegli la pizza</span><div class="chips">${scelta}</div></div>
-        ${base.length ? `<div class="grp"><span class="label">${esc(pz.nome)} · tocca per togliere</span><div class="chips">${inclusi}</div></div>` : ''}
-        ${pz ? `<div class="grp"><span class="label">Aggiungi a questo gusto</span>${gruppi}</div>` : ''}
+        ${base.length ? `<div class="grp"><span class="label">${esc(pz.nome)} · tocca quelli che vuoi togliere</span><div class="chips">${inclusi}</div></div>` : ''}
+        ${pz ? vAggiunte(g, gruppi, 'Vuoi aggiungere ingredienti a questo gusto?') : ''}
       </div>
     </div>
     <div class="sheet-f">
@@ -1057,6 +1067,7 @@ const ACT = {
   fuori: (d, el, e) => { if (e.target === el) { B = null; renderModal(); } },
   b: d => { B[d.k] = d.v; if (B.tipo === 'multi' && d.k === 'formato') ACT.nGusti({ d: 0 }); else renderModal(); },
   agg: d => { const c = curB(); c.aggiunte = c.aggiunte.includes(d.g) ? c.aggiunte.filter(x => x !== d.g) : [...c.aggiunte, d.g]; renderModal(); },
+  vediAgg: () => { B.vediAgg = !B.vediAgg; renderModal(); },
   tolto: d => { const c = curB(); c.tolti = c.tolti.includes(d.g) ? c.tolti.filter(x => x !== d.g) : [...c.tolti, d.g]; renderModal(); },
   qta: d => { B.qta = Math.max(1, Math.min(20, B.qta + +d.d)); renderModal(); },
   aggiungi: () => {
