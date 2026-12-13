@@ -781,6 +781,7 @@ function disegnaModal() {
         <span class="muted" style="font-size:14px">Inquadra con il telefono per seguire il tuo turno mentre aspetti</span></div>` : ''}
       <button class="ghost" data-act="conto" data-id="${esc(done.id)}">👥 Dividi il conto</button>
       ${vDoneFid()}
+      ${P.demo ? `<div class="demo-cta"><b>Ecco, così ordinano i clienti 🍕</b><span>Hai una pizzeria? In 2 minuti la attivi anche tu, gratis per 2 mesi. Il menu? Mandaci una foto e lo carichiamo noi.</span><a class="primary" href="gestione.html?prova=1">Provala gratis nella mia pizzeria →</a></div>` : ''}
       ${TOTEM ? '<span class="muted" style="font-size:13px">Ricorda il numero: ti chiamiamo con questo.</span>' : '<span class="muted" style="font-size:13px">Il turno si aggiorna da solo su questa pagina.</span>'}
       <button class="primary" data-act="nuovo" style="margin-top:8px">${TOTEM ? 'Fine' : 'Chiudi'}</button></div></div>`; return;
   }
