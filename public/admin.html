@@ -146,7 +146,7 @@ function vPizzeria(p) {
       <span><span class="label">Ultimo ordine</span>${data(p.ultimo_ordine)}</span>
     </div>
     <div class="adm-azioni">
-      <span class="adm-prova"><input type="number" min="1" max="365" value="30" id="g-${p.id}" aria-label="Giorni di prova"><button class="ghost small" data-act="imposta" data-id="${p.id}" data-m="prova">Dai prova</button></span>
+      <span class="adm-prova"><input type="number" min="1" max="365" value="15" id="g-${p.id}" aria-label="Giorni di prova"><button class="ghost small" data-act="imposta" data-id="${p.id}" data-m="prova">Dai prova</button></span>
       ${p.modo !== 'gratuito' ? `<button class="ghost small" data-act="imposta" data-id="${p.id}" data-m="gratuito">Gratuito</button>` : ''}
       ${p.modo !== 'abbonamento' ? `<button class="ghost small" data-act="imposta" data-id="${p.id}" data-m="abbonamento">Deve pagare</button>` : ''}
       ${p.modo !== 'bloccato' ? `<button class="ghost small adm-blocca" data-act="imposta" data-id="${p.id}" data-m="bloccato">Blocca</button>`
@@ -177,7 +177,7 @@ function vNuova() {
       <div class="field"><label class="label" for="nv-slug">Indirizzo nell'app</label><input id="nv-slug" required maxlength="40" pattern="[a-z0-9-]{2,40}" placeholder="da-mario"></div>
       <div class="field"><label class="label" for="nv-email">Email del titolare</label><input id="nv-email" type="email" required list="nv-utenti" placeholder="mario@esempio.it">
         <datalist id="nv-utenti">${inAttesa.map(u => `<option value="${esc(u.email)}">`).join('')}</datalist></div>
-      <div class="field"><label class="label" for="nv-giorni">Giorni di prova gratuita</label><input id="nv-giorni" type="number" min="0" max="365" value="30"></div>
+      <div class="field"><label class="label" for="nv-giorni">Giorni di prova gratuita</label><input id="nv-giorni" type="number" min="0" max="365" value="15"></div>
       <button class="primary" type="submit" ${busy ? 'disabled' : ''}>Crea pizzeria</button>
     </form>
     <p class="muted" style="font-size:13px">Con 0 giorni di prova la pizzeria resta in attesa finché non paga l'abbonamento o non le dai una prova.</p></section>`;

@@ -179,7 +179,7 @@ window.AIUTO = [
   { id: 'modo-pagamento', t: 'Pagamento per gli ordini online', l: ['Pagamento per gli ordini online'], sez: 'impostazioni',
     d: 'Solo al ritiro (contanti o POS in pizzeria), il cliente sceglie, oppure sempre online: in quel caso l\'ordine entra in coda solo dopo il pagamento.' },
   { id: 'abbonamento', t: 'Abbonamento', l: ['Abbonamento a Prenota la Pizza'], sez: 'faq',
-    d: 'Dopo i 2 mesi di prova l\'abbonamento è mensile con carta. Qui vedi lo stato, cambi la carta, scarichi le ricevute o disdici.' },
+    d: 'Dopo i 15 giorni di prova l\'abbonamento è mensile con carta. Qui vedi lo stato, cambi la carta, scarichi le ricevute o disdici.' },
 
   // ---------- cassa, clienti, fedeltà ----------
   { id: 'cassa', t: 'Cassa', l: ['Cassa', 'Serata del'], sez: 'cassa',
@@ -221,7 +221,7 @@ window.AIUTO = [
 
   // ---------- account ----------
   { id: 'prova', t: 'Prova gratuita', l: [], sez: 'inizia',
-    d: '2 mesi gratis, senza carta di credito, con ordini veri. La attivi da prenota-pizza.onrender.com/gestione.html?prova=1.' },
+    d: '15 giorni gratis, senza carta di credito, con ordini veri. La attivi da prenota-pizza.onrender.com/gestione.html?prova=1.' },
   { id: 'sospeso', t: 'Area gestione pizzeria bloccata', l: [], sez: 'faq',
     d: 'Se l\'account è sospeso l\'area pizzeria mostra solo questa schermata e non arrivano ordini. Listino, clienti e impostazioni restano salvati: alla riattivazione ritrovi tutto.' }
 ];

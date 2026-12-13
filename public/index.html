@@ -16,7 +16,7 @@
   </div>
 </header>
 <div id="banner" class="banner-logo" hidden></div>
-<div id="demo-strip" class="demo-strip" role="note" hidden>Questa è una pizzeria demo: prova pure a ordinare, nessuna pizza verrà preparata. <a href="gestione.html?prova=1">Hai una pizzeria? Provala gratis 2 mesi dal lato pizzeria →</a></div>
+<div id="demo-strip" class="demo-strip" role="note" hidden>Questa è una pizzeria demo: prova pure a ordinare, nessuna pizza verrà preparata. <a href="gestione.html?prova=1">Hai una pizzeria? Provala gratis 15 giorni dal lato pizzeria →</a></div>
 <main class="wrap" id="main"><div class="empty" style="margin-top:24px">Carico il listino…</div></main>
 <div id="modal"></div>
 <div id="toast" class="toast" hidden></div>
@@ -781,7 +781,7 @@ function disegnaModal() {
         <span class="muted" style="font-size:14px">Inquadra con il telefono per seguire il tuo turno mentre aspetti</span></div>` : ''}
       <button class="ghost" data-act="conto" data-id="${esc(done.id)}">👥 Dividi il conto</button>
       ${vDoneFid()}
-      ${P.demo ? `<div class="demo-cta"><b>Ecco, così ordinano i clienti 🍕</b><span>Hai una pizzeria? In 2 minuti la attivi anche tu, gratis per 2 mesi. Il menu? Mandaci una foto e lo carichiamo noi.</span><a class="primary" href="gestione.html?prova=1">Provala gratis nella mia pizzeria →</a></div>` : ''}
+      ${P.demo ? `<div class="demo-cta"><b>Ecco, così ordinano i clienti 🍕</b><span>Hai una pizzeria? In 2 minuti la attivi anche tu, gratis per 15 giorni. Il menu? Mandaci una foto e lo carichiamo noi.</span><a class="primary" href="gestione.html?prova=1">Provala gratis nella mia pizzeria →</a></div>` : ''}
       ${TOTEM ? '<span class="muted" style="font-size:13px">Ricorda il numero: ti chiamiamo con questo.</span>' : '<span class="muted" style="font-size:13px">Il turno si aggiorna da solo su questa pagina.</span>'}
       <button class="primary" data-act="nuovo" style="margin-top:8px">${TOTEM ? 'Fine' : 'Chiudi'}</button></div></div>`; return;
   }
