@@ -28,7 +28,7 @@
 // Pannello di chi ha creato l'app: tutte le pizzerie, le prove gratuite, gli abbonamenti, i blocchi.
 // Ogni azione passa da funzioni del database che controllano che sia davvero l'amministratore.
 let mfaFase = null, mfaMsg = '', mfaBusy = false, mfaEn = null;
-let prove = [], canaleAvvisi = '', avvisiAperto = false;
+let prove = [], canaleAvvisi = '', avvisiAperto = false, statoAvvisi = null;
 let demo = { contatti: [], ordini: [] }, demoBusy = false, demoNuovo = null, demoTutti = false;
 let logoBusy = null, conferma = null, elimina = null, eliminaBusy = false;
 let utente = null, admin = false, pizzerie = [], inAttesa = [], filtro = 'tutte', busy = false, authMsg = '';
@@ -138,6 +138,22 @@ async function creaDemo(e) {
 }
 const copia = async (t, ok) => { try { await navigator.clipboard.writeText(t); toast(ok); } catch (e) { prompt('Copia', t); } };
 
+function vStatoAvvisi() {
+  const a = statoAvvisi; if (!a || !a.ultimo_il) return '';
+  const q = new Date(a.ultimo_il).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const ok = a.ultimo_codice === 200;
+  const perche = a.ultimo_codice === 429 ? 'ntfy.sh ha rifiutato il messaggio: limite giornaliero raggiunto. Collega il tuo account qui sotto.'
+    : a.ultimo_codice === 401 || a.ultimo_codice === 403 ? 'ntfy.sh non accetta il token: creane uno nuovo e salvalo.' : 'ntfy.sh non ha consegnato il messaggio (' + (a.ultimo_codice || 'nessuna risposta') + ').';
+  return `<div class="adm-stato-avv ${ok ? 'ok' : 'ko'}">${ok ? '✅' : '⚠️'} Ultimo avviso (${q}): ${ok ? 'consegnato a ntfy' : perche}${a.token ? ' · account ntfy collegato' : ''}</div>`;
+}
+async function caricaStatoAvvisi() { const { data } = await sb.rpc('admin_stato_avvisi'); statoAvvisi = data || null; }
+async function salvaToken(e) {
+  e.preventDefault(); const t = $('#tok-in').value.trim(); if (!t) return;
+  const { error } = await sb.rpc('admin_ntfy_token', { p_token: t });
+  if (error) { toast(msgErr(error), true); return; }
+  toast('Token salvato: ora manda un avviso di prova'); await caricaStatoAvvisi(); render();
+}
+
 // pizzerie che si sono attivate la prova da sole: da chiamare
 function vProve() {
   const daChiamare = prove.filter(p => !p.chiamato).length;
@@ -156,6 +172,17 @@ function vProve() {
       </ol>
       <div class="adm-azioni"><button class="primary" data-act="avvisoProva">Mandami un avviso di prova</button>${ntfy ? `<a class="ghost small" href="${esc(ntfy)}" target="_blank" rel="noopener">Apri nel browser</a>` : ''}</div>
       <span class="muted" style="font-size:12px">Quel nome funziona come una password: chi lo conosce legge gli avvisi. Non darlo a nessuno.</span>
+      ${vStatoAvvisi()}
+      <details class="adm-token" ${statoAvvisi && !statoAvvisi.token && statoAvvisi.ultimo_codice === 429 ? 'open' : ''}><summary><b>Gli avvisi non arrivano? Collega il tuo account ntfy (gratis)</b></summary>
+        <p class="muted" style="margin:6px 0">Senza account, ntfy.sh conta i messaggi insieme a tanti altri siti e spesso si ferma per «limite giornaliero raggiunto». Con un account gratuito hai un limite tutto tuo.</p>
+        <ol>
+          <li>Apri <b>ntfy.sh/signup</b> nel browser e crea un account gratuito.</li>
+          <li>Entra, vai in <b>Account → Token di accesso → Crea token</b> (scadenza: mai) e copia il token, che inizia con <span class="mono">tk_</span>.</li>
+          <li>Incollalo qui sotto e premi Salva. Il token resta salvato solo sul server: non scriverlo in chat o nei messaggi.</li>
+        </ol>
+        <form id="tok-form" class="adm-azioni"><input id="tok-in" type="password" autocomplete="off" placeholder="${statoAvvisi?.token ? 'Token già salvato: incollane uno nuovo per cambiarlo' : 'tk_…'}" style="flex:1;min-width:220px" aria-label="Token di accesso ntfy">
+          <button class="primary" type="submit">Salva</button>${statoAvvisi?.token ? '<button class="ghost small" type="button" data-act="tokVia">Togli il token</button>' : ''}</form>
+      </details>
     </div>` : ''}
     ${prove.length ? `<div class="adm-prove-l">${prove.map(p => `<article class="panel adm-prova ${p.chiamato ? 'fatto' : ''}">
       <div><b>${esc(p.nome)}</b> <span class="muted">· ${esc(p.citta)}</span></div>
@@ -246,6 +273,7 @@ function render() {
   if (!admin) { $('#main').innerHTML = `<div class="auth panel"><h1 class="page-h" style="font-size:26px">Accesso riservato</h1><p>Questo pannello è solo per chi ha creato l'app. Hai effettuato l'accesso come <b>${esc(utente.email)}</b>.</p><a class="ghost" href="gestione.html">Vai all'area pizzeria</a></div>`; return; }
   const y = scrollY; $('#main').innerHTML = vPannello(); scrollTo(0, y);
   $('#demo-form')?.addEventListener('submit', creaDemo);
+  $('#tok-form')?.addEventListener('submit', salvaToken);
   $('#nuova').addEventListener('submit', crea);
   $('#nv-nome').addEventListener('input', e => { const s = $('#nv-slug'); if (!s.dataset.toccato) s.value = slugDa(e.target.value); });
   $('#nv-slug').addEventListener('input', e => { e.target.dataset.toccato = '1'; });
@@ -309,6 +337,7 @@ async function caricaLogo(id, file) {
 }
 document.addEventListener('change', e => { const t = e.target; if (t.dataset?.logo) caricaLogo(t.dataset.logo, t.files[0]); });
 const ACT = {
+  tokVia: async () => { const { error } = await sb.rpc('admin_ntfy_token', { p_token: '' }); toast(error ? msgErr(error) : 'Token tolto', !!error); await caricaStatoAvvisi(); render(); },
   demoCopia: d => { const c = demo.contatti.find(x => x.id === d.id); if (c) copia(linkDemo(c), 'Link copiato'); },
   demoCopiaMsg: d => { const c = demo.contatti.find(x => x.id === d.id); if (c) copia(msgDemo(c), 'Messaggio copiato'); },
   demoTutti: () => { demoTutti = !demoTutti; render(); },
@@ -325,9 +354,13 @@ const ACT = {
     const vecchio = percorsoLogo(pz?.logo_url); if (vecchio) sb.storage.from('loghi').remove([vecchio]);
     if (pz) pz.logo_url = null; render(); toast('Torna il logo standard');
   },
-  avvisi: () => { avvisiAperto = !avvisiAperto; render(); },
+  avvisi: async () => { avvisiAperto = !avvisiAperto; if (avvisiAperto) await caricaStatoAvvisi(); render(); },
   copiaCanale: async () => { try { await navigator.clipboard.writeText(canaleAvvisi); toast('Copiato'); } catch (e) { prompt('Copia il nome', canaleAvvisi); } },
-  avvisoProva: async () => { const { error } = await sb.rpc('admin_avviso_prova'); toast(error ? msgErr(error) : 'Avviso inviato: controlla il telefono', !!error); },
+  avvisoProva: async () => {
+    const { error } = await sb.rpc('admin_avviso_prova'); if (error) { toast(msgErr(error), true); return; }
+    toast('Avviso inviato: controllo se ntfy l\'ha accettato…');
+    setTimeout(async () => { await caricaStatoAvvisi(); render(); const a = statoAvvisi; if (a) toast(a.ultimo_codice === 200 ? 'ntfy l\'ha accettato: guarda il telefono' : 'ntfy l\'ha rifiutato: leggi sotto il perché', a.ultimo_codice !== 200); }, 3500);
+  },
   elimina: d => { elimina = d.id; render(); $('#el-' + d.id)?.focus(); },
   eliminaNo: () => { elimina = null; render(); },
   eliminaOk: async d => {

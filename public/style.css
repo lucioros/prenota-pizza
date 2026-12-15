@@ -744,3 +744,8 @@ a.primary{text-decoration:none;display:inline-block}
 .demo-vazioni{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
 .demo-vazioni .ghost{background:#fff;text-decoration:none}
 @media (prefers-reduced-motion: reduce){.demo-play,.demo-qui{animation:none}}
+
+.adm-stato-avv{margin-top:10px;padding:8px 12px;border-radius:10px;font-size:14px}
+.adm-stato-avv.ok{background:#d9f0dd;color:#1d4f2e}.adm-stato-avv.ko{background:#fde6cf;color:#7a3b07}
+.adm-token{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+.adm-token summary{cursor:pointer}
