@@ -147,6 +147,10 @@ async function inviaProva(e) {
   const { error } = await sb.rpc('crea_pizzeria_prova', v);
   provaBusy = false;
   if (error) { provaMsg = msgErr(error); render(); for (const [k, id] of [['p_nome', 'pv-nome'], ['p_citta', 'pv-citta'], ['p_titolare', 'pv-tit'], ['p_telefono', 'pv-tel']]) $('#' + id).value = v[k]; return; }
+  { // arriva da un link personale della demo? lo colleghiamo alla nuova pizzeria
+    const q = new URLSearchParams(location.search).get('da'); const da = (q && /^[a-z0-9-]{3,60}$/i.test(q)) ? q.toLowerCase() : lsGet('pz_demo_da');
+    if (da) sb.rpc('demo_prova', { p_da: da }).then(() => {}, () => {});
+  }
   toast('La tua pizzeria è pronta: buona prova!');
   view = 'imp'; avvio();
 }

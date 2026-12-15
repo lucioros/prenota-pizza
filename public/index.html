@@ -40,6 +40,7 @@ const CHIAVE_ULTIMO = 'pz_ultimo_' + SLUG + (TAV_COD ? '_tavolo' : '') + (params
 const SEGUI = params.get('segui');
 if (SEGUI && /^[0-9a-f-]{36}$/i.test(SEGUI)) lsSet(CHIAVE_ULTIMO, { id: SEGUI });
 let P = null, formati = [], impasti = [], ingr = [], pizze = [], categorie = [], prodotti = [];
+let DEMO_DA = '';
 let cart = [], B = null, done = null, cliente = { nome: '', cognome: '', tel: '', quando: '' }, errore = '', inviando = false;
 let pagScelta = 'online', pagCons = 'carta', ritorno = null;
 // fedeltà: scheda del cliente trovata dal telefono e scelte fatte nel carrello
@@ -159,6 +160,11 @@ async function carica() {
   if (error || !p) { $('#main').innerHTML = `<div class="empty" style="margin-top:24px">${error ? esc(msgErr(error)) : 'Pizzeria non trovata. Controlla il link.'}</div>`; return; }
   P = p;
   $('#demo-strip').hidden = !P.demo;
+  if (P.demo) {  // link personale della demo (?da=nome-pizzeria): sappiamo chi l'ha aperta
+    const q = new URLSearchParams(location.search).get('da');
+    if (q && /^[a-z0-9-]{3,60}$/i.test(q)) { DEMO_DA = q.toLowerCase(); lsSet('pz_demo_da', DEMO_DA); } else DEMO_DA = lsGet('pz_demo_da') || '';
+    if (DEMO_DA) { sb.rpc('demo_vista', { p_da: DEMO_DA }).then(() => {}, () => {}); document.querySelectorAll('#demo-strip a').forEach(a => a.href = 'gestione.html?prova=1&da=' + encodeURIComponent(DEMO_DA)); }
+  }
   if (BANCO) {
     const st = await sb.rpc('is_staff', { p_pizzeria: P.id });
     if (st.data !== true) { $('#brand').textContent = P.nome; $('#main').innerHTML = `<div class="empty" style="margin-top:24px">Per inserire un ordine dal banco entra prima nell'<a href="gestione.html">area pizzeria</a> da questo dispositivo.</div>`; return; }
@@ -781,7 +787,7 @@ function disegnaModal() {
         <span class="muted" style="font-size:14px">Inquadra con il telefono per seguire il tuo turno mentre aspetti</span></div>` : ''}
       <button class="ghost" data-act="conto" data-id="${esc(done.id)}">👥 Dividi il conto</button>
       ${vDoneFid()}
-      ${P.demo ? `<div class="demo-cta"><b>Ecco, così ordinano i clienti 🍕</b><span>Hai una pizzeria? In 2 minuti la attivi anche tu, gratis per 15 giorni. Il menu? Mandaci una foto e lo carichiamo noi.</span><a class="primary" href="gestione.html?prova=1">Provala gratis nella mia pizzeria →</a></div>` : ''}
+      ${P.demo ? `<div class="demo-cta"><b>Ecco, così ordinano i clienti 🍕</b><span>Hai una pizzeria? In 2 minuti la attivi anche tu, gratis per 15 giorni. Il menu? Mandaci una foto e lo carichiamo noi.</span><a class="primary" href="gestione.html?prova=1${DEMO_DA ? '&da=' + encodeURIComponent(DEMO_DA) : ''}">Provala gratis nella mia pizzeria →</a></div>` : ''}
       ${TOTEM ? '<span class="muted" style="font-size:13px">Ricorda il numero: ti chiamiamo con questo.</span>' : '<span class="muted" style="font-size:13px">Il turno si aggiorna da solo su questa pagina.</span>'}
       <button class="primary" data-act="nuovo" style="margin-top:8px">${TOTEM ? 'Fine' : 'Chiudi'}</button></div></div>`; return;
   }
@@ -1103,6 +1109,7 @@ const ACT = {
     }
     inviando = false;
     done = { ...data, nome: nomeCompleto() };
+    if (P.demo) sb.rpc('demo_ordine', { p_ordine: data.id, p_da: DEMO_DA || null }).then(() => {}, () => {});
     if (CAMERIERE) { cart = []; stimaRes = null; render(); setTimeout(tornaSala, 1500); return; }
     if (!TOTEM && !BANCO) { ultimo = { id: data.id }; lsSet(CHIAVE_ULTIMO, ultimo); statoUltimo = null; ultimoAvviso = ''; }
     sb.rpc('stato_ordine', { p_ordine: data.id }).then(({ data: st }) => { if (st && done && done.id === data.id) { done.turno = st; const dt = $('#done-turno'); if (dt) dt.innerHTML = vTurno(st); } if (!TOTEM && !BANCO) controllaUltimo(); });

@@ -29,6 +29,7 @@
 // Ogni azione passa da funzioni del database che controllano che sia davvero l'amministratore.
 let mfaFase = null, mfaMsg = '', mfaBusy = false, mfaEn = null;
 let prove = [], canaleAvvisi = '', avvisiAperto = false;
+let demo = { contatti: [], ordini: [] }, demoBusy = false, demoNuovo = null, demoTutti = false;
 let logoBusy = null, conferma = null, elimina = null, eliminaBusy = false;
 let utente = null, admin = false, pizzerie = [], inAttesa = [], filtro = 'tutte', busy = false, authMsg = '';
 const data = t => t ? new Date(t).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
@@ -69,7 +70,8 @@ async function avvio() {
   render();
 }
 async function carica() {
-  const [a, b, c, d] = await Promise.all([sb.rpc('admin_pizzerie'), sb.rpc('admin_utenti_in_attesa'), sb.rpc('admin_prove'), sb.rpc('admin_canale_avvisi')]);
+  const [a, b, c, d, e] = await Promise.all([sb.rpc('admin_pizzerie'), sb.rpc('admin_utenti_in_attesa'), sb.rpc('admin_prove'), sb.rpc('admin_canale_avvisi'), sb.rpc('admin_demo')]);
+  if (!e.error && e.data) demo = e.data;
   if (a.error) { toast(msgErr(a.error), true); return; }
   pizzerie = a.data || []; inAttesa = b.data || []; prove = c.data || []; canaleAvvisi = d.data || '';
 }
@@ -84,6 +86,56 @@ function vLogin() {
       <button class="primary" type="submit" ${busy ? 'disabled' : ''}>${busy ? 'Attendi…' : 'Accedi'}</button>
     </form></div>`;
 }
+
+
+// demo: link personali per le pizzerie contattate, e chi ha fatto un ordine di prova
+const DEMO_URL = 'https://prenota-pizza.onrender.com/?p=demo';
+const linkDemo = c => DEMO_URL + '&da=' + c.codice;
+const waNum = t => { let d = String(t || '').replace(/\D/g, ''); if (d.startsWith('00')) d = d.slice(2); if (/^3\d{8,9}$/.test(d)) d = '39' + d; return d; };
+const msgDemo = c => `Ciao! Sono Lucio di Prenota la Pizza 🍕\nHo preparato una pizzeria demo per ${c.nome}: prova a ordinare come farebbe un tuo cliente, ci vogliono 30 secondi 👉 ${linkDemo(c)}\n\nSe ti piace, la provi gratis per 15 giorni nella tua pizzeria. Il menu? Mandami una foto e lo carico io.`;
+const waLink = (tel, testo) => `https://wa.me/${waNum(tel)}?text=${encodeURIComponent(testo)}`;
+function vDemo() {
+  const quando = t => t ? new Date(t).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+  const C = demo.contatti || [], O = demo.ordini || [];
+  const aperte = C.filter(c => c.aperture > 0).length, ordinato = C.filter(c => c.ordini > 0).length, prova = C.filter(c => c.prova_il).length;
+  const riga = c => `<div class="adm-demo-c${demoNuovo === c.id ? ' nuovo' : ''}">
+      <div class="adm-demo-top"><b>${esc(c.nome)}</b>${c.telefono ? ` <span class="muted mono">${esc(c.telefono)}</span>` : ''}
+        <button class="linkbtn" data-act="demoVia" data-id="${c.id}" aria-label="Elimina il link di ${esc(c.nome)}">${conferma === 'd' + c.id ? 'Tocca di nuovo per eliminare' : 'Elimina'}</button></div>
+      ${c.nota ? `<div class="muted" style="font-size:13px">${esc(c.nota)}</div>` : ''}
+      <div class="adm-demo-stato">
+        <span class="chip ${c.aperture ? 'si' : ''}">👀 ${c.aperture ? `Aperta ${c.aperture === 1 ? 'una volta' : c.aperture + ' volte'} · ${quando(c.ultima_apertura)}` : 'Non ancora aperta'}</span>
+        <span class="chip ${c.ordini ? 'si' : ''}">🍕 ${c.ordini ? `${c.ordini} ordin${c.ordini === 1 ? 'e' : 'i'} di prova · ${quando(c.ultimo_ordine)}` : 'Nessun ordine'}</span>
+        <span class="chip ${c.prova_il ? 'ok' : ''}">🎉 ${c.prova_il ? `Prova attivata${c.prova_nome ? ': ' + esc(c.prova_nome) : ''}` : 'Prova non attivata'}</span></div>
+      <div class="adm-demo-link"><span class="mono">${esc(linkDemo(c))}</span></div>
+      <div class="adm-azioni"><button class="ghost small" data-act="demoCopia" data-id="${c.id}">Copia link</button>
+        <button class="ghost small" data-act="demoCopiaMsg" data-id="${c.id}">Copia messaggio</button>
+        <a class="primary small" href="${waLink(c.telefono, msgDemo(c))}" target="_blank" rel="noopener">Invia su WhatsApp</a></div></div>`;
+  const ordini = demoTutti ? O : O.slice(0, 8);
+  return `<section class="set-sec adm-demo"><h2 class="sec-h">Demo: chi l'ha provata</h2>
+    <p class="muted" style="margin:0 0 10px">Crea un link personale per ogni pizzeria a cui scrivi: vedi se apre la demo, se fa un ordine di prova e se poi attiva la prova gratuita. Ti arriva anche un avviso sul telefono.</p>
+    <form id="demo-form" class="adm-demo-form">
+      <div class="field"><label class="label" for="dm-nome">Nome della pizzeria</label><input id="dm-nome" required maxlength="80" placeholder="Pizzeria Bella Napoli"></div>
+      <div class="field"><label class="label" for="dm-tel">Telefono (per WhatsApp)</label><input id="dm-tel" type="tel" inputmode="tel" placeholder="333 1234567"></div>
+      <div class="field"><label class="label" for="dm-nota">Nota (facoltativa)</label><input id="dm-nota" maxlength="120" placeholder="Via Roma, chiamato il 12/12"></div>
+      <button class="primary" type="submit" ${demoBusy ? 'disabled' : ''}>${demoBusy ? 'Creo…' : 'Crea link personale'}</button></form>
+    ${C.length ? `<p class="adm-demo-conti"><b>${C.length}</b> link · <b>${aperte}</b> hanno aperto la demo · <b>${ordinato}</b> hanno ordinato · <b>${prova}</b> hanno attivato la prova</p>${C.map(riga).join('')}` : ''}
+    <h3 class="sec-h" style="font-size:17px;margin-top:22px">Ordini di prova nella demo</h3>
+    ${O.length ? `<div class="adm-demo-ord">${ordini.map(o => `<div class="adm-demo-o"><span class="mono">${quando(o.quando)}</span><b>${esc(o.nome || '?')}</b>
+        <span>${o.contatto ? `dal link di <b>${esc(o.contatto)}</b>` : '<span class="muted">link generico</span>'}</span>
+        <span class="mono">${Number(o.totale || 0).toFixed(2)} €</span>
+        ${o.telefono ? `<a class="ghost small" href="${waLink(o.telefono, `Ciao ${o.nome || ''}! Sono Lucio di Prenota la Pizza 🍕 Ho visto che hai provato a ordinare dalla nostra pizzeria demo: che ne pensi? Se hai una pizzeria, la provi gratis per 15 giorni.`)}" target="_blank" rel="noopener">WhatsApp ${esc(o.telefono)}</a>` : '<span class="muted">senza telefono</span>'}</div>`).join('')}</div>
+      ${O.length > 8 ? `<button class="linkbtn" data-act="demoTutti">${demoTutti ? 'Mostra meno' : `Mostra tutti (${O.length})`}</button>` : ''}` : '<p class="muted">Ancora nessun ordine di prova.</p>'}
+  </section>`;
+}
+async function creaDemo(e) {
+  e.preventDefault(); if (demoBusy) return;
+  demoBusy = true; render();
+  const { data, error } = await sb.rpc('admin_demo_contatto', { p_nome: $('#dm-nome').value, p_telefono: $('#dm-tel').value || null, p_nota: $('#dm-nota').value || null });
+  demoBusy = false;
+  if (error) { toast(msgErr(error), true); render(); return; }
+  demoNuovo = data.id; await carica(); render(); toast('Link creato: ora mandalo su WhatsApp');
+}
+const copia = async (t, ok) => { try { await navigator.clipboard.writeText(t); toast(ok); } catch (e) { prompt('Copia', t); } };
 
 // pizzerie che si sono attivate la prova da sole: da chiamare
 function vProve() {
@@ -118,7 +170,7 @@ function vPannello() {
   const pagano = pizzerie.filter(p => p.modo === 'abbonamento' && ['active', 'trialing', 'past_due'].includes(p.stripe_stato)).length;
   const lista = pizzerie.filter(p => filtro === 'tutte' || (filtro === 'attive' ? p.attivo : filtro === 'prova' ? p.modo === 'prova' && p.attivo : !p.attivo));
   const tab = (k, l) => `<button class="opt" data-act="filtro" data-v="${k}" aria-pressed="${filtro === k}">${l}<small>${conta[k]}</small></button>`;
-  return `${vProve()}<h1 class="page-h">Le tue pizzerie</h1>
+  return `${vProve()}${vDemo()}<h1 class="page-h">Le tue pizzerie</h1>
     <div class="adm-kpi">
       <div class="panel"><span class="label">Pizzerie</span><b class="mono">${conta.tutte}</b></div>
       <div class="panel"><span class="label">Pagano l'abbonamento</span><b class="mono">${pagano}</b></div>
@@ -192,6 +244,7 @@ function render() {
   if (mfaFase === 'attiva') { $('#main').innerHTML = `<div class="auth panel" style="max-width:560px"><h1 class="page-h" style="font-size:26px">Proteggi il pannello creatore</h1>${vAttivaCodice(mfaEn, mfaMsg, mfaBusy, 'Da qui controlli tutte le pizzerie, quindi oltre alla password serve un codice dal tuo telefono. Si configura una volta sola.')}</div>`; $('#mfa-form-attiva').addEventListener('submit', confermaMfa); return; }
   if (!admin) { $('#main').innerHTML = `<div class="auth panel"><h1 class="page-h" style="font-size:26px">Accesso riservato</h1><p>Questo pannello è solo per chi ha creato l'app. Hai effettuato l'accesso come <b>${esc(utente.email)}</b>.</p><a class="ghost" href="gestione.html">Vai all'area pizzeria</a></div>`; return; }
   const y = scrollY; $('#main').innerHTML = vPannello(); scrollTo(0, y);
+  $('#demo-form')?.addEventListener('submit', creaDemo);
   $('#nuova').addEventListener('submit', crea);
   $('#nv-nome').addEventListener('input', e => { const s = $('#nv-slug'); if (!s.dataset.toccato) s.value = slugDa(e.target.value); });
   $('#nv-slug').addEventListener('input', e => { e.target.dataset.toccato = '1'; });
@@ -255,6 +308,14 @@ async function caricaLogo(id, file) {
 }
 document.addEventListener('change', e => { const t = e.target; if (t.dataset?.logo) caricaLogo(t.dataset.logo, t.files[0]); });
 const ACT = {
+  demoCopia: d => { const c = demo.contatti.find(x => x.id === d.id); if (c) copia(linkDemo(c), 'Link copiato'); },
+  demoCopiaMsg: d => { const c = demo.contatti.find(x => x.id === d.id); if (c) copia(msgDemo(c), 'Messaggio copiato'); },
+  demoTutti: () => { demoTutti = !demoTutti; render(); },
+  demoVia: async d => {
+    if (conferma !== 'd' + d.id) { conferma = 'd' + d.id; render(); return; }
+    conferma = null; const { error } = await sb.rpc('admin_demo_elimina', { p_id: d.id });
+    if (error) toast(msgErr(error), true); await carica(); render();
+  },
   logoVia: async d => {
     if (conferma !== d.id) { conferma = d.id; render(); return; }
     conferma = null; const pz = pizzerie.find(x => x.id === d.id);

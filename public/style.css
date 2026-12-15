@@ -704,3 +704,19 @@ body.totem .app-barra{display:none}
 .demo-cta b{font-size:17px}
 .demo-cta span{font-size:14px;color:var(--ink);line-height:1.4}
 .demo-cta a.primary{display:block;text-align:center;text-decoration:none;margin-top:4px}
+
+/* pannello creatore: demo */
+.adm-demo-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;align-items:end;margin-bottom:14px}
+.adm-demo-conti{margin:4px 0 10px;font-size:14px}
+.adm-demo-c{border:1px solid var(--line);border-radius:12px;padding:12px;margin:8px 0;display:flex;flex-direction:column;gap:8px;background:var(--surface)}
+.adm-demo-c.nuovo{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+.adm-demo-top{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}.adm-demo-top .linkbtn{margin-left:auto;font-size:13px}
+.adm-demo-stato{display:flex;flex-wrap:wrap;gap:6px}
+.adm-demo-stato .chip{font-size:13px;padding:3px 10px;border-radius:999px;background:var(--sunk);color:var(--muted)}
+.adm-demo-stato .chip.si{background:var(--accent-soft);color:var(--ink)}
+.adm-demo-stato .chip.ok{background:#d9f0dd;color:#1d4f2e}
+.adm-demo-link{font-size:13px;word-break:break-all;color:var(--muted)}
+.adm-demo-ord{display:flex;flex-direction:column;gap:6px}
+.adm-demo-o{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:10px;font-size:14px}
+a.primary{text-decoration:none;display:inline-block}
+.adm-demo .adm-azioni a.primary{padding:6px 14px;font-size:14px;border-radius:999px}
