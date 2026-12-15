@@ -28,7 +28,7 @@
 // Pannello di chi ha creato l'app: tutte le pizzerie, le prove gratuite, gli abbonamenti, i blocchi.
 // Ogni azione passa da funzioni del database che controllano che sia davvero l'amministratore.
 let mfaFase = null, mfaMsg = '', mfaBusy = false, mfaEn = null;
-let prove = [], canaleAvvisi = '', avvisiAperto = false, statoAvvisi = null;
+let prove = [], canaleAvvisi = '', avvisiAperto = false, statoAvvisi = null, tgBusy = false;
 let demo = { contatti: [], ordini: [] }, demoBusy = false, demoNuovo = null, demoTutti = false;
 let logoBusy = null, conferma = null, elimina = null, eliminaBusy = false;
 let utente = null, admin = false, pizzerie = [], inAttesa = [], filtro = 'tutte', busy = false, authMsg = '';
@@ -138,15 +138,40 @@ async function creaDemo(e) {
 }
 const copia = async (t, ok) => { try { await navigator.clipboard.writeText(t); toast(ok); } catch (e) { prompt('Copia', t); } };
 
+function vAvvisi() {
+  const a = statoAvvisi || {};
+  return `<div class="panel adm-avvisi">
+    <b>Avvisi su Telegram: nuove prove, demo aperte, ordini di prova</b>
+    ${a.tg_chat ? `<p class="adm-stato-avv ok" style="margin:8px 0">✅ Telegram collegato: gli avvisi arrivano nella chat con il tuo bot.</p>` : `
+    <ol>
+      <li>Installa <b>Telegram</b> sul telefono e apri la chat con <b>@BotFather</b> (quello con la spunta blu).</li>
+      <li>Scrivigli <span class="mono">/newbot</span>, poi un nome (es. <i>Avvisi Prenota la Pizza</i>) e un nome utente che finisca con <i>bot</i> (es. <i>prenotalapizza_lucio_bot</i>).</li>
+      <li>BotFather ti risponde con un <b>token</b> (numeri, due punti, lettere). Copialo, incollalo qui sotto e premi Salva. Non scriverlo in chat o altrove.</li>
+      <li>Tocca il link del tuo nuovo bot che ti ha dato BotFather, premi <b>Avvia</b> (o scrivigli «ciao»), poi torna qui e premi <b>Collega</b>.</li>
+    </ol>`}
+    <form id="tg-form" class="adm-azioni"><input id="tg-in" type="password" autocomplete="off" placeholder="${a.tg_token ? 'Token del bot salvato: incollane uno nuovo per cambiarlo' : 'Token del bot, es. 123456789:AA…'}" style="flex:1;min-width:220px" aria-label="Token del bot Telegram">
+      <button class="${a.tg_token ? 'ghost' : 'primary'}" type="submit">Salva</button></form>
+    <div class="adm-azioni">${a.tg_token && !a.tg_chat ? `<button class="primary" data-act="tgCollega" ${tgBusy ? 'disabled' : ''}>${tgBusy ? 'Cerco il tuo messaggio…' : 'Collega'}</button>` : ''}
+      ${a.tg_chat ? '<button class="primary" data-act="avvisoProva">Mandami un avviso di prova</button>' : ''}</div>
+    ${vStatoAvvisi()}
+  </div>`;
+}
 function vStatoAvvisi() {
   const a = statoAvvisi; if (!a || !a.ultimo_il) return '';
   const q = new Date(a.ultimo_il).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   const ok = a.ultimo_codice === 200;
   const perche = a.ultimo_codice === 429 ? 'ntfy.sh ha rifiutato il messaggio: limite giornaliero raggiunto. Collega il tuo account qui sotto.'
     : a.ultimo_codice === 401 || a.ultimo_codice === 403 ? 'ntfy.sh non accetta il token: creane uno nuovo e salvalo.' : 'ntfy.sh non ha consegnato il messaggio (' + (a.ultimo_codice || 'nessuna risposta') + ').';
-  return `<div class="adm-stato-avv ${ok ? 'ok' : 'ko'}">${ok ? '✅' : '⚠️'} Ultimo avviso (${q}): ${ok ? 'consegnato a ntfy' : perche}${a.token ? ' · account ntfy collegato' : ''}</div>`;
+  if (a.tg_chat) return `<div class="adm-stato-avv ${ok ? 'ok' : 'ko'}">${ok ? '✅' : '⚠️'} Ultimo invio (${q}): ${ok ? 'consegnato' : 'Telegram ha risposto ' + (a.ultimo_codice || 'niente') + ': prova a salvare di nuovo il token e ricollegare'}</div>`;
+  return '';
 }
 async function caricaStatoAvvisi() { const { data } = await sb.rpc('admin_stato_avvisi'); statoAvvisi = data || null; }
+async function salvaTg(e) {
+  e.preventDefault(); const t = $('#tg-in').value.trim(); if (!t) return;
+  const { error } = await sb.rpc('admin_tg_token', { p_token: t });
+  if (error) { toast(msgErr(error), true); return; }
+  toast('Token salvato: ora apri il tuo bot, premi Avvia e poi Collega'); await caricaStatoAvvisi(); render();
+}
 async function salvaToken(e) {
   e.preventDefault(); const t = $('#tok-in').value.trim(); if (!t) return;
   const { error } = await sb.rpc('admin_ntfy_token', { p_token: t });
@@ -163,27 +188,7 @@ function vProve() {
   return `<section class="adm-prove">
     <div class="adm-prove-h"><h1 class="page-h">Nuove prove${daChiamare ? ` <span class="pill warn">${daChiamare} da chiamare</span>` : ''}</h1>
       <button class="ghost small" data-act="avvisi">${avvisiAperto ? 'Chiudi' : '🔔 Avvisi sul telefono'}</button></div>
-    ${avvisiAperto ? `<div class="panel adm-avvisi">
-      <b>Ricevi un avviso sul telefono quando una pizzeria si attiva la prova</b>
-      <ol>
-        <li>Installa l'app gratuita <b>ntfy</b> (App Store o Google Play). Non serve un account.</li>
-        <li>Nell'app tocca <b>+</b> (Iscriviti a un argomento) e incolla questo nome:<br><span class="mono adm-canale">${esc(canaleAvvisi)}</span> <button class="ghost small" data-act="copiaCanale">Copia</button></li>
-        <li>Consenti le notifiche, poi tocca qui sotto per provare.</li>
-      </ol>
-      <div class="adm-azioni"><button class="primary" data-act="avvisoProva">Mandami un avviso di prova</button>${ntfy ? `<a class="ghost small" href="${esc(ntfy)}" target="_blank" rel="noopener">Apri nel browser</a>` : ''}</div>
-      <span class="muted" style="font-size:12px">Quel nome funziona come una password: chi lo conosce legge gli avvisi. Non darlo a nessuno.</span>
-      ${vStatoAvvisi()}
-      <details class="adm-token" ${statoAvvisi && !statoAvvisi.token && statoAvvisi.ultimo_codice === 429 ? 'open' : ''}><summary><b>Gli avvisi non arrivano? Collega il tuo account ntfy (gratis)</b></summary>
-        <p class="muted" style="margin:6px 0">Senza account, ntfy.sh conta i messaggi insieme a tanti altri siti e spesso si ferma per «limite giornaliero raggiunto». Con un account gratuito hai un limite tutto tuo.</p>
-        <ol>
-          <li>Apri <b>ntfy.sh/signup</b> nel browser e crea un account gratuito.</li>
-          <li>Entra, vai in <b>Account → Token di accesso → Crea token</b> (scadenza: mai) e copia il token, che inizia con <span class="mono">tk_</span>.</li>
-          <li>Incollalo qui sotto e premi Salva. Il token resta salvato solo sul server: non scriverlo in chat o nei messaggi.</li>
-        </ol>
-        <form id="tok-form" class="adm-azioni"><input id="tok-in" type="password" autocomplete="off" placeholder="${statoAvvisi?.token ? 'Token già salvato: incollane uno nuovo per cambiarlo' : 'tk_…'}" style="flex:1;min-width:220px" aria-label="Token di accesso ntfy">
-          <button class="primary" type="submit">Salva</button>${statoAvvisi?.token ? '<button class="ghost small" type="button" data-act="tokVia">Togli il token</button>' : ''}</form>
-      </details>
-    </div>` : ''}
+    ${avvisiAperto ? vAvvisi() : ''}
     ${prove.length ? `<div class="adm-prove-l">${prove.map(p => `<article class="panel adm-prova ${p.chiamato ? 'fatto' : ''}">
       <div><b>${esc(p.nome)}</b> <span class="muted">· ${esc(p.citta)}</span></div>
       <div>${esc(p.titolare)} · <a class="tel" href="tel:${esc(p.telefono)}">📞 ${esc(p.telefono)}</a>${p.email ? ` · <span class="muted">${esc(p.email)}</span>` : ''}</div>
@@ -273,7 +278,7 @@ function render() {
   if (!admin) { $('#main').innerHTML = `<div class="auth panel"><h1 class="page-h" style="font-size:26px">Accesso riservato</h1><p>Questo pannello è solo per chi ha creato l'app. Hai effettuato l'accesso come <b>${esc(utente.email)}</b>.</p><a class="ghost" href="gestione.html">Vai all'area pizzeria</a></div>`; return; }
   const y = scrollY; $('#main').innerHTML = vPannello(); scrollTo(0, y);
   $('#demo-form')?.addEventListener('submit', creaDemo);
-  $('#tok-form')?.addEventListener('submit', salvaToken);
+  $('#tg-form')?.addEventListener('submit', salvaTg);
   $('#nuova').addEventListener('submit', crea);
   $('#nv-nome').addEventListener('input', e => { const s = $('#nv-slug'); if (!s.dataset.toccato) s.value = slugDa(e.target.value); });
   $('#nv-slug').addEventListener('input', e => { e.target.dataset.toccato = '1'; });
@@ -337,6 +342,17 @@ async function caricaLogo(id, file) {
 }
 document.addEventListener('change', e => { const t = e.target; if (t.dataset?.logo) caricaLogo(t.dataset.logo, t.files[0]); });
 const ACT = {
+  tgCollega: async () => {
+    tgBusy = true; render();
+    for (let i = 0; i < 8; i++) {
+      const { data, error } = await sb.rpc('admin_tg_collega');
+      if (error) { tgBusy = false; toast(msgErr(error), true); render(); return; }
+      if (data.stato === 'collegato') { tgBusy = false; toast('Collegato' + (data.nome ? ' con ' + data.nome : '') + ': ti ho mandato un messaggio su Telegram'); await caricaStatoAvvisi(); render(); return; }
+      if (data.stato === 'nessun_messaggio') { tgBusy = false; toast('Il bot non ha ancora messaggi: apri il tuo bot su Telegram, premi Avvia, poi riprova', true); render(); return; }
+      await new Promise(r => setTimeout(r, 1500));
+    }
+    tgBusy = false; toast('Telegram non ha risposto: riprova tra poco', true); render();
+  },
   tokVia: async () => { const { error } = await sb.rpc('admin_ntfy_token', { p_token: '' }); toast(error ? msgErr(error) : 'Token tolto', !!error); await caricaStatoAvvisi(); render(); },
   demoCopia: d => { const c = demo.contatti.find(x => x.id === d.id); if (c) copia(linkDemo(c), 'Link copiato'); },
   demoCopiaMsg: d => { const c = demo.contatti.find(x => x.id === d.id); if (c) copia(msgDemo(c), 'Messaggio copiato'); },
