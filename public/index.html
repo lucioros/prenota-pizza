@@ -215,8 +215,36 @@ function render() {
   document.querySelector('header').hidden = !$('#banner').hidden; document.body.classList.toggle('senza-testa', !$('#banner').hidden);
   if (P.sospesa) { $('#main').innerHTML = `<div class="sospesa panel"><span style="font-size:42px" aria-hidden="true">🍕</span><h1 class="page-h" style="font-size:26px;margin:0">Ordini online non disponibili</h1>
     <p class="muted" style="margin:0">${esc(P.nome)} al momento non accetta ordini da qui. Puoi ordinare chiamando o passando in pizzeria.</p></div>`; return; }
-  $('#main').innerHTML = vOrdina();
+  $('#main').innerHTML = (P.demo && !BANCO && !TOTEM && !TAV_COD && !done ? vDemoHero() : '') + vOrdina();
   renderModal();
+}
+
+// Pizzeria demo: in cima, i due inviti per il pizzaiolo arrivato dal volantino
+function vDemoHero() {
+  return `<section class="demo-hero" aria-labelledby="demo-hero-t">
+    <span class="demo-eyebrow">Pizzeria demo · provala come un tuo cliente</span>
+    <h1 id="demo-hero-t">Ordina una pizza<br>in 30 secondi</h1>
+    <p>Scegli, togli, aggiungi, fai metà e metà: è proprio quello che vedranno i tuoi clienti. Tranquillo, nessuna pizza verrà preparata.</p>
+    <div class="demo-hero-azioni">
+      <button type="button" class="primary demo-prova" data-act="demoInizia">🍕 Prova a ordinare</button>
+      <button type="button" class="demo-video" data-act="demoVideo" aria-label="Guarda il video di presentazione, meno di 2 minuti">
+        <span class="demo-video-img"><img src="guida/video/promo.jpg" alt="" width="54" height="96"><span class="demo-play" aria-hidden="true">▶</span></span>
+        <span class="demo-video-t"><b>Guarda il video</b><small>Come funziona, in meno di 2 minuti</small></span></button>
+    </div></section>`;
+}
+function apriVideoDemo() {
+  document.getElementById('demo-vpop')?.remove();
+  const prima = document.activeElement, d = document.createElement('div'); d.id = 'demo-vpop'; d.className = 'demo-vpop';
+  d.innerHTML = `<div class="demo-vcard" role="dialog" aria-modal="true" aria-label="Video: come funziona Prenota la Pizza">
+    <button type="button" class="demo-vx" aria-label="Chiudi il video">×</button>
+    <video src="guida/video/promo.mp4" poster="guida/video/promo.jpg" controls autoplay playsinline preload="auto"></video>
+    <div class="demo-vazioni"><button type="button" class="primary" data-vchiudi="prova">🍕 Ora prova a ordinare</button>
+      <a class="ghost" href="gestione.html?prova=1${DEMO_DA ? '&da=' + encodeURIComponent(DEMO_DA) : ''}">Provala gratis 15 giorni →</a></div></div>`;
+  const chiudi = prova => { d.querySelector('video')?.pause(); d.remove(); removeEventListener('keydown', tasto, true); if (prova) ACT.demoInizia(); else prima?.focus?.(); };
+  const tasto = e => { if (e.key === 'Escape') { e.stopPropagation(); chiudi(); } };
+  d.addEventListener('click', e => { if (e.target === d || e.target.closest('.demo-vx')) chiudi(); else if (e.target.closest('[data-vchiudi]')) chiudi(true); });
+  addEventListener('keydown', tasto, true); document.body.appendChild(d); d.querySelector('.demo-vx').focus();
+  if (DEMO_DA) sb.rpc('demo_video', { p_da: DEMO_DA }).then(() => {}, () => {});
 }
 
 // Le altre categorie del menu create dalla pizzeria: tavola calda, bevande, dolci…
@@ -1044,6 +1072,13 @@ async function gestisciRitorno() {
   }
 }
 const ACT = {
+  demoVideo: () => apriVideoDemo(),
+  demoInizia: () => {  // porta alle pizze e fa notare la prima
+    const t = document.querySelector('[data-act=apri][data-p]'); if (!t) return;
+    const card = t.closest('.pz, .pizza, li, article') || t;
+    card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    card.classList.remove('demo-qui'); void card.offsetWidth; card.classList.add('demo-qui');
+  },
   paga: d => { pagScelta = d.v; render(); },
   pagaCons: d => { pagCons = d.v; render(); aggiornaStima(); },
   premio: () => { fid.usaPremio = !fid.usaPremio; $('#fid-info').innerHTML = vFid(); aggiornaStima(); },

@@ -104,6 +104,7 @@ function vDemo() {
       ${c.nota ? `<div class="muted" style="font-size:13px">${esc(c.nota)}</div>` : ''}
       <div class="adm-demo-stato">
         <span class="chip ${c.aperture ? 'si' : ''}">👀 ${c.aperture ? `Aperta ${c.aperture === 1 ? 'una volta' : c.aperture + ' volte'} · ${quando(c.ultima_apertura)}` : 'Non ancora aperta'}</span>
+        <span class="chip ${c.video ? 'si' : ''}">▶ ${c.video ? `Video guardato · ${quando(c.ultimo_video)}` : 'Video non guardato'}</span>
         <span class="chip ${c.ordini ? 'si' : ''}">🍕 ${c.ordini ? `${c.ordini} ordin${c.ordini === 1 ? 'e' : 'i'} di prova · ${quando(c.ultimo_ordine)}` : 'Nessun ordine'}</span>
         <span class="chip ${c.prova_il ? 'ok' : ''}">🎉 ${c.prova_il ? `Prova attivata${c.prova_nome ? ': ' + esc(c.prova_nome) : ''}` : 'Prova non attivata'}</span></div>
       <div class="adm-demo-link"><span class="mono">${esc(linkDemo(c))}</span></div>
